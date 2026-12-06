@@ -1,7 +1,7 @@
 import json
 import os
 from google import genai
-from config import SUBJECTS, ENV_PATH
+from config import SUBJECTS, ENV_PATH, PAPER_STRUCTURES
 from core.citation_check import verify_citations
 from core.rubric import derive_or_load_rubric, grade_against_rubric
 
@@ -291,14 +291,24 @@ Format cleanly in Markdown with bullet points and bold section numbers."""
 
 
 def generate_mock_paper(subject_code: str, trend_data: dict, rag_context: dict) -> dict:
-    """Generate a 100-Mark, 6-Question December 2026 Predicted Mock Paper."""
+    """Generate a 100-Mark Predicted Mock Paper matching the real ICSI subject structure."""
     subj = SUBJECTS.get(subject_code, {})
-    top_preds = trend_data.get("predictions", [])[:6]
+    struct = PAPER_STRUCTURES.get(
+        subject_code,
+        {"num_questions": 6, "marks_split": [20, 15, 15, 20, 15, 15], "choice_note": "Standard 6-question 100-mark paper", "case_study_share": "20%"},
+    )
+    num_q = struct["num_questions"]
+    marks_split = struct["marks_split"]
+    top_preds = trend_data.get("predictions", [])[:num_q]
     topics_str = ", ".join(f"{p['topic']} ({p['dominant_type']})" for p in top_preds)
 
     prompt = f"""You are the Chief Paper Setter for ICSI CS Professional Programme (Syllabus 2022) — December 2026.
-Create a complete **100-Mark, 3-Hour Mock Question Paper** for:
+Create a complete **100-Mark, 3-Hour Mock Question Paper** matching the exact ICSI pattern for this paper:
 Subject: {subj.get('name', subject_code)} (Code: {subject_code})
+Number of Questions: {num_q}
+Marks per Question: {marks_split} (Total = 100 marks)
+Paper Structure Note: {struct['choice_note']}
+Target Case-Study Share: {struct['case_study_share']}
 
 HIGH-PROBABILITY DEC 2026 TOPICS TO TEST:
 {topics_str}
@@ -311,17 +321,18 @@ Format as valid JSON ONLY:
   "paper_title": "ICSI CS Professional Mock Test — December 2026 ({subj.get('short', subject_code)})",
   "total_marks": 100,
   "time_allowed": "3 Hours",
+  "structure_note": "{struct['choice_note']}",
   "questions": [
     {{
       "q_num": "Question 1",
-      "marks": 20,
+      "marks": {marks_split[0]},
       "topic": "Topic tested",
-      "question_text": "Full question with sub-parts (a), (b), (c), (d) in Markdown",
+      "question_text": "Full question with sub-parts (a), (b), etc. in Markdown",
       "marking_key": "Concise bullet-point ICSI guideline answer & section citations in Markdown"
     }}
   ]
 }}
-Include 6 questions totaling 100 marks (e.g., 20+15+15+20+15+15 or 20+16+16+16+16+16)."""
+Include exactly {num_q} questions matching {marks_split}."""
 
     ok, text = _call_gemini(prompt, temperature=0.4)
     ctx_text = rag_context.get("context_text", "")
@@ -332,28 +343,40 @@ Include 6 questions totaling 100 marks (e.g., 20+15+15+20+15+15 or 20+16+16+16+1
         try:
             data = json.loads(cleaned.strip())
             data["ai_powered"] = True
+            for i, q in enumerate(data.get("questions") or []):
+                m = int(q.get("marks") or marks_split[min(i, len(marks_split) - 1)])
+                q["marks"] = m
+                q["suggested_minutes"] = round(m * 1.8)
+            data["structure_note"] = data.get("structure_note") or struct["choice_note"]
+            data["limited_grounding"] = bool(rag_context.get("limited_grounding"))
             data["citation_report"] = verify_citations(json.dumps(data), ctx_text)
             return data
         except Exception:
             pass
 
-    # Offline fallback: assemble 6 real PYQs for that subject
+    # Offline fallback: assemble real PYQs matching real paper structure
     pyqs = rag_context.get("pyqs", [])
     fallback_qs = []
-    for idx, p in enumerate(top_preds[:6], 1):
-        pyq_match = pyqs[idx - 1] if idx - 1 < len(pyqs) else None
+    for idx in range(num_q):
+        p = top_preds[idx] if idx < len(top_preds) else {"topic": "Core Syllabus Topic", "dominant_type": "Case Study"}
+        pyq_match = pyqs[idx] if idx < len(pyqs) else None
+        m = marks_split[idx] if idx < len(marks_split) else 15
         fallback_qs.append({
-            "q_num": f"Question {idx}",
-            "marks": (pyq_match["marks"] if pyq_match and pyq_match["marks"] else 16),
+            "q_num": f"Question {idx + 1}",
+            "marks": m,
+            "suggested_minutes": round(m * 1.8),
             "topic": p["topic"],
             "question_text": (pyq_match["question_text"][:1500] if pyq_match else f"Examine the statutory framework and practical application of **{p['topic']}** with reference to recent May 2026 updates."),
             "marking_key": (pyq_match["answer_text"][:1500] if pyq_match and pyq_match.get("answer_text") else "Configure `GEMINI_API_KEY` in Settings to generate full custom 100-mark AI mock papers and marking keys."),
         })
     return {
         "ai_powered": False,
-        "paper_title": f"Mock Paper — {subj.get('short', subject_code)} (PYQ & Trend Assembly)",
+        "offline_label": "Offline Curated PYQ + Trend Assembly (Not AI-generated)",
+        "paper_title": f"Mock Paper — {subj.get('short', subject_code)} (Offline Curated PYQ + Trend Assembly)",
         "total_marks": 100,
         "time_allowed": "3 Hours",
+        "structure_note": struct["choice_note"],
+        "limited_grounding": bool(rag_context.get("limited_grounding")),
         "questions": fallback_qs,
     }
 

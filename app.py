@@ -256,6 +256,81 @@ def api_mock_exam_generate():
     return jsonify(generate_mock_paper(subject_code, trends, rag_ctx))
 
 
+@app.route("/api/mock-exam/submit", methods=["POST"])
+def api_mock_exam_submit():
+    data = request.get_json(force=True)
+    subject_code = data.get("subject_code", "531")
+    answers = data.get("answers") or []
+    results = []
+    total_awarded = 0.0
+    total_marks = 0.0
+    weak_topics = []
+
+    for item in answers:
+        m = float(item.get("marks") or 15.0)
+        total_marks += m
+        ua = (item.get("user_answer") or "").strip()
+        topic = item.get("topic") or "General"
+        if not ua:
+            results.append({
+                "q_num": item.get("q_num"),
+                "topic": topic,
+                "marks": m,
+                "awarded": 0.0,
+                "verdict": "Unattempted",
+            })
+            weak_topics.append(topic)
+            continue
+
+        fb = evaluate_student_answer(
+            subject_code=subject_code,
+            question_text=item.get("question_text", ""),
+            model_answer=item.get("marking_key", ""),
+            user_answer=ua,
+            question_type="Case Study",
+            total_marks=m,
+        )
+        aw = float(fb.get("total_awarded") or 0.0)
+        total_awarded += aw
+        if aw < m * 0.5:
+            weak_topics.append(topic)
+
+        with db_session() as conn:
+            conn.execute(
+                """INSERT INTO practice_history
+                (subject_code, topic, question_type, prompt_question, user_answer, ai_feedback, score_estimate, rubric_result_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    subject_code,
+                    topic,
+                    "Mock Exam",
+                    (item.get("question_text") or "")[:1500],
+                    ua[:3000],
+                    str(fb.get("verdict", "")),
+                    str(fb.get("score_estimate", "")),
+                    json.dumps(fb),
+                ),
+            )
+        results.append({
+            "q_num": item.get("q_num"),
+            "topic": topic,
+            "marks": m,
+            "awarded": aw,
+            "verdict": fb.get("verdict", ""),
+            "score_range": fb.get("score_range"),
+            "missing_points": fb.get("missing_points", []),
+        })
+
+    pct = round(100.0 * total_awarded / max(total_marks, 1.0), 1)
+    return jsonify({
+        "total_awarded": round(total_awarded, 1),
+        "total_marks": round(total_marks, 1),
+        "percentage": pct,
+        "question_results": results,
+        "weak_topics": list(dict.fromkeys(weak_topics)),
+    })
+
+
 @app.route("/api/bookmarks", methods=["POST"])
 def api_add_bookmark():
     data = request.get_json(force=True)

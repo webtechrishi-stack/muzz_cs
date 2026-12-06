@@ -335,3 +335,22 @@ PREDICTOR_WEIGHTS = {
     "use_marks_weight": True,
 }
 
+# Real per-subject ICSI CS Professional (Syllabus 2022) paper structures from Phase 0 AUDIT.md
+PAPER_STRUCTURES = {
+    "531": {"num_questions": 6, "marks_split": [20, 15, 15, 20, 15, 15], "choice_note": "Part I (Q1-Q4) & Part II (Q5-Q6); internal choice in Q4A/Q6A", "case_study_share": "20-25%"},
+    "532": {"num_questions": 6, "marks_split": [20, 15, 15, 15, 15, 20], "choice_note": "All 6 compulsory with internal choice in drafting/pleading sub-parts", "case_study_share": "15%"},
+    "533": {"num_questions": 6, "marks_split": [20, 20, 15, 15, 15, 15], "choice_note": "Part I Compliance (40m) & Part II Audit/DD (60m); internal choice in Q2/Q6", "case_study_share": "25%"},
+    "535": {"num_questions": 6, "marks_split": [20, 15, 15, 20, 15, 15], "choice_note": "Part I Strategic Mgmt (40m) & Part II Corporate Finance (60m)", "case_study_share": "15-20%"},
+    "536": {"num_questions": 6, "marks_split": [20, 20, 15, 15, 15, 15], "choice_note": "Part I Restructuring (40m), Valuation (20m), Part II Insolvency/IBC (40m)", "case_study_share": "20%"},
+    "541": {"num_questions": 6, "marks_split": [25, 15, 15, 15, 15, 15], "choice_note": "Open Book: Q1 Case Study (25m) + 5 analytical/practical questions", "case_study_share": "25%"},
+    "542": {"num_questions": 6, "marks_split": [25, 15, 15, 15, 15, 15], "choice_note": "Open Book: Q1 Case Study (25m) + 5 audit questions", "case_study_share": "20%"},
+    "543": {"num_questions": 4, "marks_split": [25, 25, 25, 25], "choice_note": "Open Book: 4 comprehensive case-study/problem questions x 25 marks", "case_study_share": "40%"},
+    "544": {"num_questions": 4, "marks_split": [25, 25, 25, 25], "choice_note": "Open Book: 4 comprehensive case-study questions x 25 marks", "case_study_share": "40%"},
+    "545": {"num_questions": 6, "marks_split": [25, 15, 15, 15, 15, 15], "choice_note": "Open Book: Tax computation & case-law application", "case_study_share": "25%"},
+    "551": {"num_questions": 6, "marks_split": [25, 15, 15, 15, 15, 15], "choice_note": "Open Book: Q1 Case Study (25m) + 5 procedural/drafting questions", "case_study_share": "25%"},
+    "552": {"num_questions": 6, "marks_split": [25, 15, 15, 15, 15, 15], "choice_note": "Open Book: GST & Corporate Tax practicals + case laws", "case_study_share": "20%"},
+    "553": {"num_questions": 4, "marks_split": [25, 25, 25, 25], "choice_note": "Open Book: 4 comprehensive labour-law case studies x 25 marks", "case_study_share": "40%"},
+    "554": {"num_questions": 6, "marks_split": [25, 15, 15, 15, 15, 15], "choice_note": "Open Book: Banking & Insurance regulatory case studies", "case_study_share": "20%"},
+    "555": {"num_questions": 4, "marks_split": [25, 25, 25, 25], "choice_note": "Open Book: 4 comprehensive IBC case studies x 25 marks", "case_study_share": "45%"},
+}
+
