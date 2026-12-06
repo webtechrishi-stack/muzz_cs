@@ -1,6 +1,7 @@
 import json
 import os
 from datetime import date
+import logging
 from flask import Flask, Response, jsonify, render_template, request
 from config import SUBJECTS, EXAM_SESSIONS_ORDER
 from core.db import init_db, get_corpus_stats, db_session
@@ -25,9 +26,18 @@ from core.ai_engine import (
     draft_unofficial_pyq_answer,
 )
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "cs-dec-2026-secret-key")
 init_db()
+
+
+def _valid_subject(code: str) -> str:
+    return code if code in SUBJECTS else "531"
 
 
 @app.context_processor
@@ -247,14 +257,17 @@ def mock_exam_page():
 
 @app.route("/api/practice/generate", methods=["POST"])
 def api_practice_generate():
-    data = request.get_json(force=True)
+    data = request.get_json(force=True) or {}
     subject_code = data.get("subject_code", "531")
-    topic = data.get("topic", "").strip() or SUBJECTS.get(subject_code, {}).get("key_topics", ["General"])[0]
+    if subject_code not in SUBJECTS:
+        return jsonify({"error": f"Unknown subject_code: {subject_code}"}), 400
+    topic = (data.get("topic") or "").strip() or SUBJECTS[subject_code]["key_topics"][0]
     question_type = data.get("question_type", "Case Study")
     difficulty = data.get("difficulty", "Exam Standard")
+    regenerate = bool(data.get("regenerate", False))
 
     rag_ctx = get_rag_context(subject_code, topic)
-    result = generate_practice_question(subject_code, topic, question_type, difficulty, rag_ctx)
+    result = generate_practice_question(subject_code, topic, question_type, difficulty, rag_ctx, regenerate=regenerate)
     return jsonify(result)
 
 
@@ -484,6 +497,7 @@ def api_draft_pyq_answer(q_id):
     return jsonify(draft_unofficial_pyq_answer(q, rag_ctx))
 
 
+@app.route("/health")
 @app.route("/api/health")
 def api_health():
     return jsonify({"status": "ok", "stats": get_corpus_stats(), "has_api_key": bool(get_api_key())})

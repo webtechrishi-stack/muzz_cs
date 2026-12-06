@@ -1,6 +1,8 @@
 import os
+import shutil
 import sqlite3
 from contextlib import contextmanager
+from datetime import date
 from config import DATA_DIR, DB_PATH
 
 
@@ -172,6 +174,13 @@ def init_db():
                 next_review_date TEXT NOT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS ai_cache (
+                cache_key TEXT PRIMARY KEY,
+                model TEXT NOT NULL,
+                response_text TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
 
@@ -194,6 +203,33 @@ def init_db():
                 "WHERE subject_code='GEN' AND LOWER(source_file) LIKE '%compliance%'"
             )
             conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild');")
+
+    ensure_daily_backup(keep=7)
+
+
+def ensure_daily_backup(keep: int = 7):
+    """Create one daily backup of cs_prep.db and keep the last `keep` daily backups."""
+    if not os.path.exists(DB_PATH):
+        return
+    backup_dir = os.path.join(DATA_DIR, "backups")
+    os.makedirs(backup_dir, exist_ok=True)
+    today_tag = date.today().strftime("%Y%m%d")
+    dest = os.path.join(backup_dir, f"cs_prep_daily_{today_tag}.db")
+    if not os.path.exists(dest):
+        try:
+            shutil.copy2(DB_PATH, dest)
+        except Exception:
+            return
+    daily_files = sorted(
+        f for f in os.listdir(backup_dir)
+        if f.startswith("cs_prep_daily_") and f.endswith(".db")
+    )
+    while len(daily_files) > keep:
+        oldest = daily_files.pop(0)
+        try:
+            os.remove(os.path.join(backup_dir, oldest))
+        except Exception:
+            pass
 
 
 def clear_all_ingested_data():

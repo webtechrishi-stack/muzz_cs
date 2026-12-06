@@ -1,9 +1,15 @@
+import hashlib
 import json
+import logging
 import os
+import time
 from google import genai
 from config import SUBJECTS, ENV_PATH, PAPER_STRUCTURES
 from core.citation_check import verify_citations
+from core.db import db_session
 from core.rubric import derive_or_load_rubric, grade_against_rubric
+
+logger = logging.getLogger("cs_prof_ai")
 
 
 def get_api_key() -> str:
@@ -45,22 +51,58 @@ def save_api_key(new_key: str, model_name: str = "gemini-2.5-flash"):
         f.writelines(out)
 
 
-def _call_gemini(prompt: str, temperature: float = 0.4, model_override: str = "") -> tuple[bool, str]:
+def _call_gemini(
+    prompt: str,
+    temperature: float = 0.4,
+    model_override: str = "",
+    bypass_cache: bool = False,
+) -> tuple[bool, str]:
     api_key = get_api_key()
     if not api_key:
         return False, "GEMINI_API_KEY is not configured."
 
     model = model_override or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-    try:
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=model,
-            contents=prompt,
-            config={"temperature": temperature},
-        )
-        return True, (response.text or "").strip()
-    except Exception as e:
-        return False, f"Gemini API error: {e}"
+    cache_key = hashlib.sha256(f"{model}|{prompt}".encode("utf-8")).hexdigest()
+
+    if not bypass_cache:
+        try:
+            with db_session() as conn:
+                row = conn.execute("SELECT response_text FROM ai_cache WHERE cache_key = ?", (cache_key,)).fetchone()
+                if row:
+                    return True, row["response_text"]
+        except Exception:
+            pass
+
+    last_err = ""
+    for attempt, delay in enumerate((0, 1, 2, 4)):
+        if delay:
+            time.sleep(delay)
+        try:
+            client = genai.Client(api_key=api_key, http_options={"timeout": 45000})
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config={"temperature": temperature},
+            )
+            txt = (response.text or "").strip()
+            try:
+                with db_session() as conn:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO ai_cache (cache_key, model, response_text) VALUES (?, ?, ?)",
+                        (cache_key, model, txt),
+                    )
+            except Exception:
+                pass
+            return True, txt
+        except Exception as e:
+            last_err = str(e)
+            logger.warning("Gemini attempt %d failed: %s", attempt + 1, last_err)
+            if not any(code in last_err for code in ("429", "500", "502", "503", "504", "RESOURCE_EXHAUSTED", "UNAVAILABLE")):
+                break
+
+    if "429" in last_err or "RESOURCE_EXHAUSTED" in last_err:
+        return False, "Gemini rate limit reached (429). Please wait a moment and try again."
+    return False, f"AI service temporarily unavailable: {last_err[:180]}"
 
 
 def generate_practice_question(
@@ -69,6 +111,7 @@ def generate_practice_question(
     question_type: str,
     difficulty: str,
     rag_context: dict,
+    regenerate: bool = False,
 ) -> dict:
     subj = SUBJECTS.get(subject_code, {})
     subj_name = subj.get("name", subject_code)
@@ -105,7 +148,7 @@ Return your response in valid JSON with these exact keys:
 }}
 Return ONLY raw JSON without markdown fences."""
 
-    ok, text = _call_gemini(prompt, temperature=0.45)
+    ok, text = _call_gemini(prompt, temperature=0.45, bypass_cache=regenerate)
     ctx_text = rag_context.get("context_text", "")
     if ok:
         cleaned = text.strip()

@@ -24,13 +24,21 @@ document.addEventListener('DOMContentLoaded', () => {
     applyTheme(saved);
 });
 
-// Safe Markdown renderer using marked.js
+// Safe Markdown renderer using marked.js + DOMPurify XSS sanitization
 function renderMarkdown(mdText) {
     if (!mdText) return '';
     if (typeof marked !== 'undefined') {
-        return marked.parse(mdText);
+        const rawHtml = marked.parse(String(mdText));
+        if (typeof DOMPurify !== 'undefined') {
+            return DOMPurify.sanitize(rawHtml);
+        }
+        return rawHtml;
     }
-    return mdText.replace(/\n/g, '<br>');
+    return String(mdText)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\n/g, '<br>');
 }
 
 // Render Citation Verification Badges (VERIFIED=green, IN_CORPUS=amber, UNVERIFIED=red)
