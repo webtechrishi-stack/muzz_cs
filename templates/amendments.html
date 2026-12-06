@@ -37,7 +37,13 @@
         <div class="glass-card rounded-xl p-4 space-y-2">
             <div class="flex items-center justify-between text-xs">
                 <span class="font-mono text-amber-300 font-semibold">{{ c.source_file }} • Page {{ c.page_num }}</span>
-                <span class="text-slate-400">{{ c.title }}</span>
+                <div class="flex items-center gap-2">
+                    <span class="text-slate-400">{{ c.title }}</span>
+                    <a href="{{ url_for('chat_page', subject=selected_subject, attach_type='chunk', attach_id=c.id, prompt='Explain this December 2026 amendment and what exam question can be asked on it.') }}"
+                       class="px-2 py-0.5 rounded text-[11px] bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25">
+                        Ask Mentor
+                    </a>
+                </div>
             </div>
             <div class="prose-exam text-slate-300 text-xs">{{ c.content }}</div>
             {% if c.linked_pyqs %}

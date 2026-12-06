@@ -51,6 +51,10 @@
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="text-[11px] text-slate-500">{{ q.source_file }}</span>
+                    <a href="{{ url_for('chat_page', subject=q.subject_code, attach_type='pyq', attach_id=q.id, prompt='Explain this PYQ and how an ICSI examiner expects it written.') }}"
+                       class="px-2 py-0.5 rounded text-[11px] bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25">
+                        Ask Mentor
+                    </a>
                     <button type="button"
                             data-sub="{{ q.subject_code }}"
                             data-title="{{ q.subject_short }} {{ q.session }} {{ q.question_num }}"

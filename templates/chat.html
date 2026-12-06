@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Ask CS Mentor — CS Professional Dec 2026{% endblock %}
+
+{% block content %}
+<div class="flex flex-col lg:flex-row gap-4 h-[calc(100vh-7.5rem)] min-h-[560px]">
+
+    <!-- Left Column: Session List -->
+    <section aria-label="Chat Sessions" class="lg:w-64 shrink-0 glass-card rounded-2xl p-3 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-muted">Mentor Chats</h2>
+            <button type="button" onclick="startNewChat()"
+                    class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition">
+                + New Chat
+            </button>
+        </div>
+        <input id="sessionSearch" type="text" placeholder="Search chats..." oninput="renderSessionsList()"
+               aria-label="Search chat sessions"
+               class="w-full px-3 py-1.5 rounded-lg input-field text-xs focus:outline-none focus:border-indigo-500">
+        <div id="sessionsList" class="flex-1 overflow-y-auto space-y-1.5 text-xs"></div>
+    </section>
+
+    <!-- Centre Column: Conversation -->
+    <section aria-label="CS Mentor Conversation" class="flex-1 min-w-0 glass-card rounded-2xl flex flex-col overflow-hidden">
+        <!-- Top Bar: Subject + Mode Chips + Drawer Toggle -->
+        <div class="p-3.5 border-b border-slate-800/40 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <select id="chatSubject" aria-label="Select Subject"
+                            class="px-3 py-1.5 rounded-lg input-field text-xs font-medium">
+                        <option value="">All subjects</option>
+                        {% for code, s in subjects.items() %}
+                        <option value="{{ code }}" {{ 'selected' if selected_subject == code else '' }}>{{ code }} - {{ s.short }}</option>
+                        {% endfor %}
+                    </select>
+                    <span id="attachedBadge" class="hidden px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 text-[11px] font-medium"></span>
+                </div>
+                <button type="button" onclick="toggleSourcesDrawer()"
+                        class="px-2.5 py-1.5 rounded-lg surface-muted text-xs text-heading hover:border-indigo-500/40">
+                    Sources &amp; Citations ▸
+                </button>
+            </div>
+            <div id="modeChips" class="flex flex-wrap gap-1.5" role="tablist" aria-label="Mentor Modes">
+                {% for m in chat_modes %}
+                <button type="button" data-mode="{{ m }}" onclick="selectMode('{{ m }}')"
+                        class="mode-chip px-2.5 py-1 rounded-full text-[11px] font-medium border transition {{ 'bg-indigo-600 text-white border-indigo-500' if m == 'Explain' else 'surface-muted text-muted hover:text-heading' }}">
+                    {{ m }}
+                </button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Messages Feed -->
+        <div id="chatMessages" class="flex-1 overflow-y-auto p-4 space-y-4">
+            <!-- Empty State / Starter Prompts -->
+            <div id="emptyChatState" class="space-y-4 py-4">
+                <div id="greetingCardSlot"></div>
+                <div class="text-center space-y-1">
+                    <h3 class="text-base font-bold text-heading">Ask CS Mentor 😊</h3>
+                    <p class="text-xs text-muted">Grounded in your ICSI Modules, 5-Cycle PYQs, Guideline Answers &amp; May 2026 Amendments. Type <code>/</code> for commands.</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2 max-w-2xl mx-auto text-xs">
+                    <button type="button" onclick="useStarterPrompt('Explain Section 173 with exam answer format')"
+                            class="p-3 rounded-xl surface-muted text-left hover:border-indigo-500/40 transition text-body">
+                        "Explain Section 173 with exam answer format"
+                    </button>
+                    <button type="button" onclick="useStarterPrompt('What changed in the December 2026 amendments for SMCF?')"
+                            class="p-3 rounded-xl surface-muted text-left hover:border-indigo-500/40 transition text-body">
+                        "What changed in the December 2026 amendments for SMCF?"
+                    </button>
+                    <button type="button" onclick="useStarterPrompt('Difference between statutory audit and secretarial audit')"
+                            class="p-3 rounded-xl surface-muted text-left hover:border-indigo-500/40 transition text-body">
+                        "Difference between statutory audit and secretarial audit"
+                    </button>
+                    <button type="button" onclick="useStarterPrompt('Make me a 3-day revision plan')"
+                            class="p-3 rounded-xl surface-muted text-left hover:border-indigo-500/40 transition text-body">
+                        "Make me a 3-day revision plan"
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Review My Answer Extra Box (shown in Review My Answer mode) -->
+        <div id="reviewAnswerBox" class="hidden px-4 py-2.5 border-t border-slate-800/40 surface-muted space-y-2">
+            <div class="text-[11px] font-semibold text-indigo-400">Review My Answer Mode — Paste Question &amp; Your Answer for Rubric Grading</div>
+            <input id="reviewQuestionInput" type="text" placeholder="Question (or topic) you answered..."
+                   class="w-full px-3 py-1.5 rounded-lg input-field text-xs">
+        </div>
+
+        <!-- Input Bar -->
+        <div class="p-3.5 border-t border-slate-800/40 space-y-2">
+            <div class="flex items-end gap-2">
+                <textarea id="chatInput" rows="2"
+                          placeholder="Ask a doubt, paste a case study, or type /explain, /case, /draft, /quiz, /compare..."
+                          aria-label="Message CS Mentor"
+                          class="flex-1 p-3 rounded-xl input-field text-sm resize-none focus:outline-none focus:border-indigo-500"></textarea>
+                <button id="btnStopStream" type="button" onclick="stopStreaming()"
+                        class="hidden px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold">
+                    Stop
+                </button>
+                <button id="btnSendChat" type="button" onclick="sendMessage()"
+                        class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition">
+                    Send
+                </button>
+            </div>
+            <div class="flex items-center justify-between text-[10px] text-muted">
+                <span>Enter to send • Shift+Enter for newline • Commands: /explain, /case, /draft, /section, /form, /amend, /plan, /quiz, /compare</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Right Collapsible Drawer: Sources & Citations -->
+    <aside id="sourcesDrawer" aria-label="Sources and Citations Drawer"
+           class="hidden lg:w-72 shrink-0 glass-card rounded-2xl p-4 flex flex-col gap-3 overflow-y-auto">
+        <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-muted">Sources &amp; Citations</h3>
+            <button type="button" onclick="toggleSourcesDrawer()" class="text-xs text-muted hover:text-heading">✕</button>
+        </div>
+        <div id="drawerCitations" class="space-y-2 text-xs text-muted">Select or send a message to inspect grounded sources and citation verification.</div>
+        <div id="drawerSources" class="space-y-2 text-xs"></div>
+    </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.CHAT_BOOT = {
+    attachType: {{ attach_type | tojson }},
+    attachId: {{ attach_id | tojson }},
+    prefillPrompt: {{ prefill_prompt | tojson }},
+    hasApiKey: {{ has_api_key | tojson }}
+};
+</script>
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+{% endblock %}

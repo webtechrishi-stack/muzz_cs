@@ -71,6 +71,10 @@
                             class="px-2.5 py-1 rounded-lg text-xs surface-muted text-heading hover:border-indigo-500/40">
                         Bookmark
                     </button>
+                    <a id="btnAskMentorPractice" href="{{ url_for('chat_page', subject=selected_subject) }}"
+                       class="px-2.5 py-1 rounded-lg text-xs bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-500/25">
+                        Ask Mentor
+                    </a>
                 </div>
             </div>
             <div id="qBody" class="markdown-body text-slate-200 bg-slate-900/70 p-4 rounded-xl border border-slate-800"></div>
@@ -166,6 +170,12 @@ async function generateQuestion() {
         document.getElementById('qTips').textContent = data.examiner_tips || '';
         const bmBtn = document.getElementById('btnBookmarkPractice');
         if (bmBtn) { bmBtn.textContent = 'Bookmark'; bmBtn.disabled = false; bmBtn.classList.remove('opacity-70'); }
+        const amBtn = document.getElementById('btnAskMentorPractice');
+        if (amBtn) {
+            const sub = document.getElementById('pracSubject').value;
+            const top = document.getElementById('pracTopic').value || data.title || '';
+            amBtn.href = `/chat?subject=${encodeURIComponent(sub)}&prompt=${encodeURIComponent('Help me understand and structure an exam answer for: ' + top)}`;
+        }
         document.getElementById('modelAnswerBox').classList.add('hidden');
         document.getElementById('evalBox').classList.add('hidden');
 

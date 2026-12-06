@@ -285,6 +285,21 @@ def mock_exam_page():
     return render_template("mock_exam.html", selected_subject=subject_code)
 
 
+@app.route("/chat")
+def chat_page():
+    subject_code = request.args.get("subject", "")
+    if subject_code and subject_code not in SUBJECTS:
+        subject_code = ""
+    return render_template(
+        "chat.html",
+        selected_subject=subject_code,
+        chat_modes=list(CHAT_MODES.keys()),
+        attach_type=request.args.get("attach_type", ""),
+        attach_id=request.args.get("attach_id", ""),
+        prefill_prompt=request.args.get("prompt", ""),
+    )
+
+
 # ---------------- JSON APIs ----------------
 
 @app.route("/api/practice/generate", methods=["POST"])

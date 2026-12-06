@@ -132,9 +132,11 @@
                         <div class="text-[10px] text-slate-500 mt-0.5">{{ p.practice_status }}</div>
                     </td>
                     <td class="py-3 pr-4 text-slate-400">{{ p.rationale }}</td>
-                    <td class="py-3">
+                    <td class="py-3 space-x-2 whitespace-nowrap">
                         <a href="{{ url_for('practice_studio', subject=selected_subject, topic=p.topic) }}"
                            class="text-indigo-400 hover:text-indigo-300 font-medium">Practice →</a>
+                        <a href="{{ url_for('chat_page', subject=selected_subject, prompt='Explain ' + p.topic + ' with exam structure and key sections.') }}"
+                           class="text-emerald-400 hover:text-emerald-300 font-medium">Ask Mentor</a>
                     </td>
                 </tr>
                 {% endfor %}
