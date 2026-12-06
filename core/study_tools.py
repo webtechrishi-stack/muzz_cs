@@ -215,3 +215,19 @@ def find_linked_pyqs_for_amendment(subject_code: str, content: str, limit: int =
     cits = extract_citations(content)
     query = " ".join(c["raw"] for c in cits[:3]) if cits else content[:120]
     return search_questions(query=query, subject_code=subject_code, limit=limit)
+
+
+def get_top_doubt_topics(limit: int = 8) -> list[dict]:
+    """Aggregate chat_sessions by topic_tag & subject_code for the Doubt Log."""
+    with db_session() as conn:
+        rows = conn.execute(
+            """SELECT COALESCE(NULLIF(topic_tag, ''), title) AS topic,
+                      COALESCE(subject_code, 'All') AS subject_code,
+                      COUNT(*) AS ask_count
+               FROM chat_sessions
+               GROUP BY topic, subject_code
+               ORDER BY ask_count DESC, MAX(updated_at) DESC
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+    return [dict(r) for r in rows]

@@ -204,7 +204,32 @@ def init_db():
                 feedback_reason TEXT DEFAULT '',
                 FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS exam_strategy_docs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug TEXT UNIQUE NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL
+            );
             """
+        )
+
+        # Seed curated ICSI exam-strategy docs idempotently (Phase 4)
+        strategy_seed = [
+            ("question_selection", "Question Selection & 15-Minute Reading Time",
+             "Use the first 15 minutes to scan all 6 questions (or 4x25m in Open-Book Electives). Mark internal choices immediately. Start with your strongest 15-20 mark question to build momentum and neat handwriting, while reserving exact time blocks for drafting/case studies."),
+            ("time_pacing_1_8", "Time Pacing (~1.8 Minutes Per Mark)",
+             "Total 180 minutes / 100 marks = 1.8 minutes per mark. Budget: 5-mark sub-part = 9 min; 15-mark question = 27 min; 20-mark question = 36 min; 25-mark Open-Book question = 45 min. Keep 10 minutes at the end to underline Section/Regulation numbers and check question numbers."),
+            ("case_study_approach", "ICSI Case-Study Writing Structure",
+             "Follow the 5-step ICSI examiner structure: (1) Facts (2-3 lines), (2) Issue for Consideration, (3) Relevant Legal Provisions (exact Section/Rule/SEBI Reg/SS-1/SS-2), (4) Application ('In the instant case...'), (5) Conclusion / Advice to the Board."),
+            ("presentation_tips", "ICSI Presentation & CA-to-CS Tips",
+             "Unlike CA papers where brief working notes suffice, CS examiners award marks for exact statutory phrasing, Secretarial Standards (SS-1/SS-2) paragraph citations, Form numbers (MR-3, MGT-7, DIR-12), and structured conveyancing clauses. Use numbered points (1 mark per point) and underline key citations."),
+            ("last_night_exam_day_checklist", "Last-Night & Exam-Day Checklist",
+             "Last night: Revise only your Bookmarks Pack, Dec 2026 Amendment alerts, and SM-2 Flashcards—avoid starting brand-new chapters. Sleep 7 hours. Exam day: Carry Admit Card, ICSI Student ID, 2 black/blue pens, and for Open-Book Electives (541-545, 551-555), carry tabbed Bare Acts and your index sheet."),
+        ]
+        conn.executemany(
+            "INSERT OR IGNORE INTO exam_strategy_docs (slug, title, content) VALUES (?, ?, ?)",
+            strategy_seed,
         )
 
         # Idempotent additive column migrations

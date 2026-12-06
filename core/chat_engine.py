@@ -43,6 +43,14 @@ def classify_intent(message: str, mode: str = "Explain") -> str:
     ):
         return "off_topic"
 
+    # Cheating / leaked paper guardrail
+    if any(k in low for k in ["leaked paper", "leak paper", "question paper leak", "cheat in exam", "hack icsi", "buy paper"]):
+        return "cheating_refusal"
+
+    # Exam-stress / empathy guardrail
+    if any(k in low for k in ["so stressed", "too stressed", "panicking", "panic", "overwhelmed", "scared of exam", "giving up", "anxious about exam", "can't remember anything"]):
+        return "exam_stress"
+
     if "review" in m_low or any(k in low for k in ["review my answer", "grade my answer", "check my answer", "evaluate my answer"]):
         return "answer_review"
 
@@ -156,8 +164,21 @@ def retrieve_chat_context(
     sc = subject_code if (subject_code and subject_code in SUBJECTS) else ""
     attached_txt, attached_sources = _resolve_attached_context(attached_context)
 
-    if intent == "off_topic":
+    if intent in ("off_topic", "cheating_refusal", "exam_stress"):
         return {"context_text": "", "sources": [], "limited_grounding": False}
+
+    # Retrieve curated exam-strategy content from DB for strategy questions (Phase 4)
+    if intent == "exam_strategy":
+        with db_session() as conn:
+            s_rows = [dict(r) for r in conn.execute("SELECT * FROM exam_strategy_docs ORDER BY id ASC").fetchall()]
+        if s_rows:
+            s_blocks = [f"[CURATED ICSI EXAM STRATEGY: {r['title']}]\n{r['content']}" for r in s_rows]
+            s_sources = [{"doc_type": "strategy", "title": r["title"], "snippet": r["content"][:160]} for r in s_rows]
+            return {
+                "context_text": "\n\n".join(s_blocks),
+                "sources": s_sources,
+                "limited_grounding": False,
+            }
 
     # Prioritize amendments for law-change queries, guideline answers for exam-writing queries
     amend_limit = 5 if intent == "amendment_query" else 3
@@ -379,14 +400,29 @@ def stream_chat_reply(
         "limited_grounding": retrieved["limited_grounding"],
     }
 
-    # Off-topic polite redirect without burning Gemini quota
-    if intent == "off_topic":
-        reply = (
-            "> **Quick Answer:** I'm your **CS Mentor** for the ICSI CS Professional (December 2026) exams, "
-            "so I can only help with CS syllabus topics, case studies, drafting, amendments, and exam strategy.\n\n"
-            "Tell me which paper (`531 ESG`, `532 DPA`, `533 CMADD`, `535 SMCF`, `536 CRVI`, or your Elective) "
-            "you'd like to revise next! 😊"
-        )
+    # Guardrails: off-topic, cheating refusal, exam-stress empathy (Phase 4)
+    if intent in ("off_topic", "cheating_refusal", "exam_stress"):
+        if intent == "cheating_refusal":
+            reply = (
+                "> **Policy Notice:** I cannot assist with leaked papers, cheating, or bypassing exam rules.\n\n"
+                "Let's focus on legitimate high-yield preparation instead—pick a subject and we'll drill its **Evergreen PYQs** and **Dec 2026 Amendments** together."
+            )
+        elif intent == "exam_stress":
+            reply = (
+                "> **Take a Deep Breath, Muskan 😊:** Feeling overwhelmed right before exams is completely normal—you've already cleared tough CA stages, so you have the analytical foundation.\n\n"
+                "Here is a gentle reset:\n"
+                "1. Step away for a **10-minute water & stretch break**.\n"
+                "2. When you're back, pick just **one small 5-mark topic** or **3 flashcards**—small wins rebuild momentum.\n"
+                "3. Remember: examiners reward clear structure (*Facts → Issue → Law → Application → Conclusion*), not memorizing every word.\n\n"
+                "Whenever you're ready, tell me one small topic we can revise calmly together! 💪"
+            )
+        else:
+            reply = (
+                "> **Quick Answer:** I'm your **CS Mentor** for the ICSI CS Professional (December 2026) exams, "
+                "so I can only help with CS syllabus topics, case studies, drafting, amendments, and exam strategy.\n\n"
+                "Tell me which paper (`531 ESG`, `532 DPA`, `533 CMADD`, `535 SMCF`, `536 CRVI`, or your Elective) "
+                "you'd like to revise next! 😊"
+            )
         yield {"type": "delta", "text": reply}
         yield {
             "type": "done",

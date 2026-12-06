@@ -19,6 +19,7 @@ from core.study_tools import (
     review_flashcard_sm2,
     export_flashcards_anki_csv,
     find_linked_pyqs_for_amendment,
+    get_top_doubt_topics,
 )
 from core.ai_engine import (
     get_api_key,
@@ -185,6 +186,7 @@ def amendments_page():
 @app.route("/study-hub")
 def study_hub_page():
     weak_topics = get_weak_topics_summary()
+    doubt_topics = get_top_doubt_topics()
     today_iso = date.today().isoformat()
     with db_session() as conn:
         plan_items = [dict(r) for r in conn.execute("SELECT * FROM study_plan_items ORDER BY plan_date ASC, id ASC").fetchall()]
@@ -193,6 +195,7 @@ def study_hub_page():
     return render_template(
         "study_hub.html",
         weak_topics=weak_topics,
+        doubt_topics=doubt_topics,
         plan_items=plan_items,
         due_cards=due_cards,
         total_cards=total_cards,
@@ -570,6 +573,25 @@ def _check_rate_limit(key: str) -> bool:
 def _auto_title(msg: str) -> str:
     clean = " ".join((msg or "New Chat").split())
     return (clean[:57] + "...") if len(clean) > 60 else clean
+
+
+@app.route("/api/chat/greeting", methods=["GET"])
+def api_chat_greeting():
+    days_left = max(0, (date(2026, 12, 21) - date.today()).days)
+    weak = get_weak_topics_summary()
+    suggested = f"{weak[0]['subject_short']}: {weak[0]['topic']}" if weak else "Dec 2026 Amendments & Evergreen PYQs"
+    today_iso = date.today().isoformat()
+    with db_session() as conn:
+        due = conn.execute(
+            "SELECT id, subject_code, front FROM flashcards WHERE next_review_date <= ? ORDER BY id DESC LIMIT 1",
+            (today_iso,),
+        ).fetchone()
+    return jsonify({
+        "student_name": session.get("student_name", "Muskan"),
+        "days_left": days_left,
+        "suggested_topic": suggested,
+        "due_flashcard": dict(due) if due else None,
+    })
 
 
 @app.route("/api/chat/sessions", methods=["GET"])

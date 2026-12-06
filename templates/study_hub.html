@@ -33,6 +33,30 @@
         {% endif %}
     </div>
 
+    <!-- 1b. Doubt Log (Topics Asked Most About in Ask CS Mentor) -->
+    <div class="glass-card rounded-xl p-5 space-y-3">
+        <h3 class="text-base font-semibold text-heading flex items-center gap-2">
+            <i data-lucide="message-square-heart" class="w-4 h-4 text-indigo-400"></i>
+            Doubt Log — Topics You Asked CS Mentor Most About
+        </h3>
+        {% if doubt_topics %}
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            {% for d in doubt_topics %}
+            <a href="{{ url_for('chat_page', subject=(d.subject_code if d.subject_code != 'All' else ''), prompt='Revise: ' + d.topic) }}"
+               class="p-3 rounded-xl surface-muted hover:border-indigo-500/40 flex items-center justify-between gap-2">
+                <div class="truncate">
+                    <div class="font-semibold text-heading truncate">{{ d.topic }}</div>
+                    <div class="text-muted">{{ d.subject_code }}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-400 font-mono shrink-0">{{ d.ask_count }}x</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-xs text-muted">Your repeated doubts in Ask CS Mentor will appear here as revision priorities.</p>
+        {% endif %}
+    </div>
+
     <!-- 2. Last-Week Planner -->
     <div class="glass-card rounded-xl p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
