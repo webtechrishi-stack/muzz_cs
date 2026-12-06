@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}Planner & SM-2 Flashcards — CS Professional Dec 2026{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+    <div>
+        <h2 class="text-2xl font-bold text-heading">Weak-Topic Tracker, Last-Week Planner &amp; SM-2 Flashcards</h2>
+        <p class="text-sm text-muted mt-1">Targeted revision schedule and spaced-repetition flashcards grounded in your ICSI corpus.</p>
+    </div>
+
+    <!-- 1. Weak-Topic Tracker -->
+    <div class="glass-card rounded-xl p-5 space-y-3">
+        <h3 class="text-base font-semibold text-heading flex items-center gap-2">
+            <i data-lucide="activity" class="w-4 h-4 text-rose-400"></i>
+            Weak-Topic Tracker (From Practice &amp; Mock History)
+        </h3>
+        {% if weak_topics %}
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {% for w in weak_topics %}
+            <div class="p-3.5 rounded-xl surface-muted flex items-center justify-between gap-2 text-xs">
+                <div>
+                    <div class="font-semibold text-heading">{{ w.subject_code }} {{ w.subject_short }} • {{ w.topic }}</div>
+                    <div class="text-muted mt-0.5">{{ w.attempts }} attempt(s) • {{ w.status }}</div>
+                </div>
+                <span class="px-2.5 py-1 rounded-lg font-mono font-bold {{ 'bg-rose-500/20 text-rose-400' if w.avg_pct is not none and w.avg_pct < 60 else 'bg-emerald-500/15 text-emerald-400' }}">
+                    {{ (w.avg_pct|string + '%') if w.avg_pct is not none else 'N/A' }}
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-xs text-muted">Complete a practice evaluation or mock exam to populate your personalized weak-topic tracker.</p>
+        {% endif %}
+    </div>
+
+    <!-- 2. Last-Week Planner -->
+    <div class="glass-card rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-base font-semibold text-heading flex items-center gap-2">
+                <i data-lucide="calendar-days" class="w-4 h-4 text-indigo-400"></i>
+                Last-Week Day-by-Day Revision Planner
+            </h3>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                <label class="text-muted">Exam Date:</label>
+                <input id="planExamDate" type="date" value="{{ default_exam_date }}" class="px-2.5 py-1.5 rounded-lg input-field">
+                <label class="text-muted">Hours/Day:</label>
+                <input id="planHours" type="number" min="2" max="16" value="8" class="w-16 px-2.5 py-1.5 rounded-lg input-field">
+                <button onclick="generatePlan()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium">
+                    Generate Plan
+                </button>
+            </div>
+        </div>
+        <div id="planList" class="space-y-2 max-h-96 overflow-y-auto">
+            {% for item in plan_items %}
+            <label class="flex items-center justify-between gap-3 p-3 rounded-lg surface-muted text-xs cursor-pointer">
+                <div class="flex items-center gap-3">
+                    <input type="checkbox" {{ 'checked' if item.completed else '' }}
+                           onchange="togglePlanItem({{ item.id }}, this.checked)"
+                           class="w-4 h-4 rounded text-indigo-600">
+                    <div>
+                        <span class="font-mono text-indigo-400 font-semibold">{{ item.plan_date }}</span>
+                        <span class="mx-1.5 text-muted">•</span>
+                        <span class="font-medium text-heading">{{ item.phase_label }}</span>
+                        <div class="text-body mt-0.5">{{ item.task_text }}</div>
+                    </div>
+                </div>
+                <span class="font-mono text-muted shrink-0">{{ item.hours }}h</span>
+            </label>
+            {% else %}
+            <p class="text-xs text-muted">Click <strong>Generate Plan</strong> to build your day-by-day schedule (Amendments → High-weight PYQs → Timed Mocks → Bookmarks &amp; Weak Topics).</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- 3. SM-2 Spaced-Repetition Flashcards -->
+    <div class="glass-card rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-base font-semibold text-heading flex items-center gap-2">
+                    <i data-lucide="layers" class="w-4 h-4 text-emerald-400"></i>
+                    SM-2 Spaced-Repetition Flashcards ({{ due_cards|length }} due / {{ total_cards }} total)
+                </h3>
+                <p class="text-xs text-muted mt-0.5">Sections, time limits, forms, and amendments with source &amp; citation status.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                <select id="fcSubject" class="px-2.5 py-1.5 rounded-lg input-field">
+                    {% for code, s in subjects.items() %}
+                    <option value="{{ code }}">{{ code }} - {{ s.short }}</option>
+                    {% endfor %}
+                </select>
+                <button onclick="generateFlashcards()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium">
+                    Auto-Generate Cards
+                </button>
+                <a href="{{ url_for('api_export_flashcards_csv') }}" class="px-3.5 py-1.5 rounded-lg surface-muted text-heading font-medium">
+                    Export Anki CSV
+                </a>
+            </div>
+        </div>
+
+        <div id="fcDeck" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {% for c in due_cards %}
+            <div id="fc-{{ c.id }}" class="p-4 rounded-xl surface-muted space-y-2.5 text-xs">
+                <div class="flex items-center justify-between">
+                    <span class="font-mono text-indigo-400 font-semibold">{{ c.subject_code }} • {{ c.source_tag }}</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] {{ 'bg-emerald-500/15 text-emerald-400' if c.citation_status == 'VERIFIED' else 'bg-amber-500/15 text-amber-400' }}">
+                        {{ c.citation_status }}
+                    </span>
+                </div>
+                <div class="font-semibold text-heading">{{ c.front }}</div>
+                <details>
+                    <summary class="cursor-pointer text-indigo-400 font-medium select-none">Show Answer</summary>
+                    <div class="mt-2 p-2.5 rounded bg-emerald-500/5 border border-emerald-500/20 text-body prose-exam">{{ c.back }}</div>
+                </details>
+                <div class="flex items-center justify-between pt-2 border-t border-slate-800/40">
+                    <span class="text-[10px] text-muted">Next: {{ c.next_review_date }} (EF {{ c.ease_factor }})</span>
+                    <div class="flex gap-1">
+                        <button onclick="reviewCard({{ c.id }}, 1)" class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-400">Again</button>
+                        <button onclick="reviewCard({{ c.id }}, 3)" class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400">Hard</button>
+                        <button onclick="reviewCard({{ c.id }}, 4)" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">Good</button>
+                        <button onclick="reviewCard({{ c.id }}, 5)" class="px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-400">Easy</button>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <p class="text-xs text-muted md:col-span-2">No flashcards due right now. Select a subject and click <strong>Auto-Generate Cards</strong>.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function generatePlan() {
+    const res = await fetch('/api/planner/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            exam_date: document.getElementById('planExamDate').value,
+            hours_per_day: document.getElementById('planHours').value
+        })
+    });
+    if (res.ok) window.location.reload();
+}
+
+async function togglePlanItem(id, completed) {
+    await fetch('/api/planner/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, completed })
+    });
+}
+
+async function generateFlashcards() {
+    const res = await fetch('/api/flashcards/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject_code: document.getElementById('fcSubject').value })
+    });
+    if (res.ok) window.location.reload();
+}
+
+async function reviewCard(cardId, quality) {
+    const res = await fetch('/api/flashcards/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ card_id: cardId, quality })
+    });
+    if (res.ok) {
+        document.getElementById(`fc-${cardId}`)?.remove();
+    }
+}
+</script>
+{% endblock %}

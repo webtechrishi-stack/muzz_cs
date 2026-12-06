@@ -147,6 +147,31 @@ def init_db():
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(subject_code, topic)
             );
+
+            CREATE TABLE IF NOT EXISTS study_plan_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plan_date TEXT NOT NULL,
+                phase_label TEXT NOT NULL,
+                subject_code TEXT NOT NULL,
+                task_text TEXT NOT NULL,
+                hours REAL DEFAULT 1.0,
+                completed INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS flashcards (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                subject_code TEXT NOT NULL,
+                front TEXT NOT NULL,
+                back TEXT NOT NULL,
+                source_tag TEXT DEFAULT '',
+                citation_status TEXT DEFAULT 'IN_CORPUS',
+                ease_factor REAL DEFAULT 2.5,
+                interval_days INTEGER DEFAULT 1,
+                repetitions INTEGER DEFAULT 0,
+                next_review_date TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
 

@@ -71,6 +71,11 @@
                     <i data-lucide="bookmark" class="w-4 h-4"></i>
                     <span>Revision Bookmarks</span>
                 </a>
+                <a href="{{ url_for('study_hub_page') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ 'bg-indigo-600/15 text-indigo-500 border border-indigo-500/30 font-medium' if request.endpoint == 'study_hub_page' else 'text-muted hover:bg-indigo-500/10 hover:text-heading' }}">
+                    <i data-lucide="calendar-check" class="w-4 h-4"></i>
+                    <span>Planner &amp; Flashcards</span>
+                </a>
             </nav>
         </div>
 

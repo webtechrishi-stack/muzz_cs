@@ -3,9 +3,21 @@
 
 {% block content %}
 <div class="space-y-6">
-    <div>
-        <h2 class="text-2xl font-bold text-heading">Last-Day Revision Bookmarks</h2>
-        <p class="text-sm text-muted mt-1">Saved Past Year Questions and AI-generated practice questions for quick pre-exam revision.</p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-2xl font-bold text-heading">Last-Day Revision Bookmarks</h2>
+            <p class="text-sm text-muted mt-1">Saved Past Year Questions and AI-generated practice questions for quick pre-exam revision.</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <a href="{{ url_for('api_export_bookmarks_md') }}"
+               class="px-3.5 py-2 rounded-xl surface-muted text-xs font-medium text-heading hover:border-indigo-500/40">
+                Export Markdown (.md)
+            </a>
+            <button onclick="window.print()"
+                    class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium">
+                Print / Save PDF Pack
+            </button>
+        </div>
     </div>
 
     <div class="space-y-4">

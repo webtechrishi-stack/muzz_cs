@@ -1,10 +1,19 @@
 import json
 import os
-from flask import Flask, jsonify, render_template, request
+from datetime import date
+from flask import Flask, Response, jsonify, render_template, request
 from config import SUBJECTS, EXAM_SESSIONS_ORDER
 from core.db import init_db, get_corpus_stats, db_session
 from core.rag import search_questions, search_knowledge, get_rag_context, get_chunk_by_id
 from core.predictor import analyze_subject_trends
+from core.study_tools import (
+    get_weak_topics_summary,
+    generate_last_week_plan,
+    generate_flashcards_from_corpus,
+    review_flashcard_sm2,
+    export_flashcards_anki_csv,
+    find_linked_pyqs_for_amendment,
+)
 from core.ai_engine import (
     get_api_key,
     save_api_key,
@@ -121,11 +130,98 @@ def amendments_page():
     subject_code = request.args.get("subject", "531")
     query = request.args.get("q", "").strip()
     chunks = search_knowledge(query, subject_code=subject_code, doc_type="amendment", limit=20)
+    for c in chunks:
+        c["linked_pyqs"] = find_linked_pyqs_for_amendment(subject_code, c["content"], limit=2)
     return render_template(
         "amendments.html",
         selected_subject=subject_code,
         query=query,
         chunks=chunks,
+    )
+
+
+@app.route("/study-hub")
+def study_hub_page():
+    weak_topics = get_weak_topics_summary()
+    today_iso = date.today().isoformat()
+    with db_session() as conn:
+        plan_items = [dict(r) for r in conn.execute("SELECT * FROM study_plan_items ORDER BY plan_date ASC, id ASC").fetchall()]
+        due_cards = [dict(r) for r in conn.execute("SELECT * FROM flashcards WHERE next_review_date <= ? ORDER BY next_review_date ASC, id DESC LIMIT 20", (today_iso,)).fetchall()]
+        total_cards = conn.execute("SELECT COUNT(*) FROM flashcards").fetchone()[0]
+    return render_template(
+        "study_hub.html",
+        weak_topics=weak_topics,
+        plan_items=plan_items,
+        due_cards=due_cards,
+        total_cards=total_cards,
+        default_exam_date="2026-12-21",
+    )
+
+
+@app.route("/api/bookmarks/export.md")
+def api_export_bookmarks_md():
+    with db_session() as conn:
+        items = [dict(r) for r in conn.execute("SELECT * FROM bookmarks ORDER BY subject_code, created_at DESC").fetchall()]
+    lines = ["# CS Professional (Dec 2026) — Last-Day Revision Pack\n"]
+    for b in items:
+        lines.append(f"## [{b['subject_code']}] {b['title']} ({b['source_tag']})")
+        lines.append(f"\n**Question:**\n{b['question_text']}\n")
+        if b.get("answer_text"):
+            lines.append(f"**Model / Guideline Answer:**\n{b['answer_text']}\n")
+        lines.append("---\n")
+    return Response(
+        "\n".join(lines),
+        mimetype="text/markdown",
+        headers={"Content-Disposition": "attachment; filename=CS_Dec2026_Revision_Pack.md"},
+    )
+
+
+@app.route("/api/planner/generate", methods=["POST"])
+def api_generate_plan():
+    data = request.get_json(force=True)
+    exam_date = data.get("exam_date", "2026-12-21")
+    hours = float(data.get("hours_per_day") or 8.0)
+    items = generate_last_week_plan(exam_date, hours)
+    return jsonify({"ok": True, "items": items})
+
+
+@app.route("/api/planner/toggle", methods=["POST"])
+def api_toggle_plan():
+    data = request.get_json(force=True)
+    item_id = int(data.get("id"))
+    completed = 1 if data.get("completed") else 0
+    with db_session() as conn:
+        conn.execute("UPDATE study_plan_items SET completed=? WHERE id=?", (completed, item_id))
+    return jsonify({"ok": True})
+
+
+@app.route("/api/flashcards/generate", methods=["POST"])
+def api_generate_flashcards():
+    data = request.get_json(force=True)
+    subject_code = data.get("subject_code", "531")
+    cards = generate_flashcards_from_corpus(subject_code)
+    return jsonify({"ok": True, "count": len(cards), "cards": cards})
+
+
+@app.route("/api/flashcards/review", methods=["POST"])
+def api_review_flashcard():
+    data = request.get_json(force=True)
+    card_id = int(data.get("card_id"))
+    quality = int(data.get("quality", 3))
+    updated = review_flashcard_sm2(card_id, quality)
+    if not updated:
+        return jsonify({"error": "Flashcard not found"}), 404
+    return jsonify(updated)
+
+
+@app.route("/api/flashcards/export.csv")
+def api_export_flashcards_csv():
+    subject_code = request.args.get("subject", "")
+    csv_data = export_flashcards_anki_csv(subject_code)
+    return Response(
+        csv_data,
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=cs_prof_flashcards_anki.csv"},
     )
 
 

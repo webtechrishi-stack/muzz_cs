@@ -40,6 +40,17 @@
                 <span class="text-slate-400">{{ c.title }}</span>
             </div>
             <div class="prose-exam text-slate-300 text-xs">{{ c.content }}</div>
+            {% if c.linked_pyqs %}
+            <div class="pt-2 border-t border-slate-800/60 flex flex-wrap items-center gap-2 text-[11px]">
+                <span class="text-indigo-400 font-semibold">Linked PYQs:</span>
+                {% for pq in c.linked_pyqs %}
+                <a href="{{ url_for('pyq_explorer', subject=selected_subject, q=pq.question_num) }}"
+                   class="px-2 py-0.5 rounded surface-muted text-heading hover:border-indigo-500/40">
+                    {{ pq.session }} • {{ pq.question_num }} ({{ pq.question_type }})
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
         </div>
         {% else %}
         <div class="glass-card rounded-xl p-8 text-center text-slate-400 text-sm">
