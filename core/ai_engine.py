@@ -1,0 +1,358 @@
+import json
+import os
+from google import genai
+from config import SUBJECTS, ENV_PATH
+
+
+def get_api_key() -> str:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if key == "your_gemini_api_key_here":
+        return ""
+    return key
+
+
+def save_api_key(new_key: str, model_name: str = "gemini-2.5-flash"):
+    new_key = new_key.strip()
+    os.environ["GEMINI_API_KEY"] = new_key
+    if model_name:
+        os.environ["GEMINI_MODEL"] = model_name.strip()
+
+    lines = []
+    if os.path.exists(ENV_PATH):
+        with open(ENV_PATH, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+
+    updated = {"GEMINI_API_KEY": False, "GEMINI_MODEL": False}
+    out = []
+    for line in lines:
+        if line.startswith("GEMINI_API_KEY="):
+            out.append(f"GEMINI_API_KEY={new_key}\n")
+            updated["GEMINI_API_KEY"] = True
+        elif line.startswith("GEMINI_MODEL=") and model_name:
+            out.append(f"GEMINI_MODEL={model_name.strip()}\n")
+            updated["GEMINI_MODEL"] = True
+        else:
+            out.append(line)
+
+    if not updated["GEMINI_API_KEY"]:
+        out.append(f"GEMINI_API_KEY={new_key}\n")
+    if not updated["GEMINI_MODEL"] and model_name:
+        out.append(f"GEMINI_MODEL={model_name.strip()}\n")
+
+    with open(ENV_PATH, "w", encoding="utf-8") as f:
+        f.writelines(out)
+
+
+def _call_gemini(prompt: str, temperature: float = 0.4, model_override: str = "") -> tuple[bool, str]:
+    api_key = get_api_key()
+    if not api_key:
+        return False, "GEMINI_API_KEY is not configured."
+
+    model = model_override or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    try:
+        client = genai.Client(api_key=api_key)
+        response = client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config={"temperature": temperature},
+        )
+        return True, (response.text or "").strip()
+    except Exception as e:
+        return False, f"Gemini API error: {e}"
+
+
+def generate_practice_question(
+    subject_code: str,
+    topic: str,
+    question_type: str,
+    difficulty: str,
+    rag_context: dict,
+) -> dict:
+    subj = SUBJECTS.get(subject_code, {})
+    subj_name = subj.get("name", subject_code)
+
+    prompt = f"""You are a Senior ICSI Paper Setter & Examiner for CS Professional Programme (Syllabus 2022) — December 2026 Examination.
+The student is a CA (Chartered Accountancy) student appearing for CS Professional in December 2026.
+
+Subject: {subj_name} (Paper Code: {subject_code})
+Target Topic: {topic}
+Question Type: {question_type}
+Difficulty: {difficulty}
+
+GROUNDED REFERENCE MATERIAL (ICSI Modules, Dec 2026 Amendments, Past Papers):
+{rag_context.get('context_text', '')[:12000]}
+
+TASK:
+Create 1 authentic, high-yield CS Professional December 2026 practice question (with sub-parts if appropriate, e.g., (a) and (b), totaling 8 to 15 marks) matching ICSI's exact December 2026 exam style.
+If relevant December 2026 amendments exist in the reference material above, incorporate them!
+
+Return your response in valid JSON with these exact keys:
+{{
+  "title": "Short descriptive title of the question",
+  "marks": 10,
+  "question_type": "{question_type}",
+  "question_body": "Full exam question text in clean Markdown (realistic corporate scenario / drafting prompt / practical problem with sub-parts and marks per part)",
+  "model_answer": "Detailed ICSI Guideline-style answer in clean Markdown citing ONLY verified Sections, SEBI Regulations, Secretarial Standards (SS-1/SS-2), or Case Laws from the reference material, structured with **Legal Provisions**, **Analysis**, and **Conclusion**.",
+  "examiner_tips": "2-3 crisp tips specifically for a CA student (e.g. ICSI presentation, statutory keywords, common pitfalls)."
+}}
+Return ONLY raw JSON without markdown fences."""
+
+    ok, text = _call_gemini(prompt, temperature=0.45)
+    if ok:
+        cleaned = text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.split("\n", 1)[-1]
+            if cleaned.endswith("```"):
+                cleaned = cleaned.rsplit("```", 1)[0]
+        try:
+            data = json.loads(cleaned.strip())
+            data["ai_powered"] = True
+            return data
+        except Exception:
+            return {
+                "ai_powered": True,
+                "title": f"{subj.get('short', '')} Practice — {topic}",
+                "marks": 10,
+                "question_type": question_type,
+                "question_body": text,
+                "model_answer": "See generated response above.",
+                "examiner_tips": subj.get("ca_focus_tip", ""),
+            }
+
+    # Offline / No-API-Key fallback grounded in retrieved PYQs & Amendments
+    pyqs = rag_context.get("pyqs", [])
+    amends = rag_context.get("amendments", [])
+    sample_q = pyqs[0]["question_text"] if pyqs else f"Examine the legal provisions and compliance requirements relating to {topic} under {subj_name} (incorporating updates up to May 2026 for December 2026 attempt)."
+    sample_a = pyqs[0].get("answer_text") or (amends[0]["content"] if amends else "Configure your Gemini API Key in Settings to generate full custom AI questions and ICSI Guideline Answers.")
+    return {
+        "ai_powered": False,
+        "error": text,
+        "title": f"[Offline PYQ/Reference Mode] {topic}",
+        "marks": pyqs[0]["marks"] if pyqs and pyqs[0]["marks"] else 10,
+        "question_type": question_type,
+        "question_body": sample_q,
+        "model_answer": sample_a[:3500],
+        "examiner_tips": f"{subj.get('ca_focus_tip', '')} (Note: Add your Gemini API key in Settings to unlock live custom AI question generation.)",
+    }
+
+
+def evaluate_student_answer(
+    subject_code: str,
+    question_text: str,
+    model_answer: str,
+    user_answer: str,
+) -> dict:
+    subj = SUBJECTS.get(subject_code, {})
+    prompt = f"""You are an ICSI CS Professional Examiner evaluating a CA student's answer for December 2026.
+Subject: {subj.get('name', subject_code)} ({subject_code})
+
+QUESTION:
+{question_text[:3000]}
+
+ICSI MODEL / GUIDELINE ANSWER:
+{model_answer[:4000]}
+
+STUDENT'S WRITTEN ANSWER:
+{user_answer[:4000]}
+
+Evaluate strictly according to ICSI Guideline Answer standards (statutory citations, section numbers, Secretarial Standards, structured legal reasoning, conclusion).
+Return valid JSON ONLY:
+{{
+  "score_estimate": "e.g. 7 / 10",
+  "verdict": "Strong / Good / Needs Statutory Depth / Incomplete",
+  "strengths": ["point 1", "point 2"],
+  "missing_points": ["missing section/case law/step 1", "missing point 2"],
+  "ca_to_cs_tip": "Specific advice on adapting from CA answer style to ICSI CS Professional expectations",
+  "improved_conclusion": "A crisp model concluding paragraph the student can emulate"
+}}"""
+
+    ok, text = _call_gemini(prompt, temperature=0.3)
+    if ok:
+        cleaned = text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0]
+        try:
+            data = json.loads(cleaned.strip())
+            data["ai_powered"] = True
+            return data
+        except Exception:
+            return {"ai_powered": True, "score_estimate": "Evaluated", "verdict": "Review", "raw_feedback": text}
+
+    return {
+        "ai_powered": False,
+        "score_estimate": "API Key Needed",
+        "verdict": "Offline Mode",
+        "strengths": ["Your answer has been saved locally."],
+        "missing_points": [f"Configure GEMINI_API_KEY in Settings to get line-by-line ICSI examiner grading. ({text})"],
+        "ca_to_cs_tip": subj.get("ca_focus_tip", ""),
+        "improved_conclusion": "Compare your response against the Model Guideline Answer shown above.",
+    }
+
+
+def predict_dec2026_questions(subject_code: str, trend_data: dict, rag_context: dict) -> dict:
+    subj = SUBJECTS.get(subject_code, {})
+    top_preds = trend_data.get("predictions", [])[:6]
+    summary_lines = [
+        f"- {p['topic']} (Prob: {p['probability']}%, Past appearances: {p['appearances']}, "
+        f"In Dec 2026 Amendment: {p['in_amendment']}, Expected Type: {p['dominant_type']})"
+        for p in top_preds
+    ]
+
+    prompt = f"""You are an expert ICSI CS Professional Exam Strategist for December 2026.
+Subject: {subj.get('name', subject_code)} (Code: {subject_code})
+
+5-CYCLE STATISTICAL TREND ANALYSIS (June 2024 – June 2026):
+Total Past Questions Analyzed: {trend_data.get('total_questions_analyzed', 0)}
+Question Type Distribution: {json.dumps(trend_data.get('type_counts', {}))}
+Top Predicted Topics:
+{chr(10).join(summary_lines)}
+
+RECENT DEC 2026 AMENDMENTS & MODULE CONTEXT:
+{rag_context.get('context_text', '')[:11000]}
+
+TASK:
+Predict the 5 MOST PROBABLE questions/areas for the **December 2026** CS Professional exam in this subject.
+For each prediction, craft a realistic probable exam question and explain WHY it is highly likely in Dec 2026 (e.g., May 2026 amendment, 2-attempt gap since Dec 2025/June 2025, SEBI/IBC/Companies Act recent focus).
+
+Return valid JSON ONLY:
+{{
+  "exam_strategy_summary": "2-3 sentence strategic overview for December 2026",
+  "predicted_questions": [
+    {{
+      "rank": 1,
+      "topic": "Topic name",
+      "probability": 92,
+      "expected_marks": "5-8 marks",
+      "question_type": "Case Study / Drafting / Practical / Analytical",
+      "probable_question": "Realistic exam-style question",
+      "why_dec_2026": "Clear data-backed rationale (amendment / rotation / trend)",
+      "key_provisions_to_cite": ["Section / Regulation / Standard 1", "Point 2"]
+    }}
+  ]
+}}"""
+
+    ok, text = _call_gemini(prompt, temperature=0.35)
+    if ok:
+        cleaned = text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0]
+        try:
+            data = json.loads(cleaned.strip())
+            data["ai_powered"] = True
+            return data
+        except Exception:
+            return {"ai_powered": True, "exam_strategy_summary": text, "predicted_questions": []}
+
+    # Statistical fallback without API key
+    fallback_qs = []
+    for i, p in enumerate(top_preds[:5], 1):
+        fallback_qs.append({
+            "rank": i,
+            "topic": p["topic"],
+            "probability": p["probability"],
+            "expected_marks": "5–10 marks",
+            "question_type": p["dominant_type"],
+            "probable_question": f"Expect a {p['dominant_type']} question testing {p['topic']} — especially practical application and statutory compliance.",
+            "why_dec_2026": p["rationale"],
+            "key_provisions_to_cite": ["Refer ICSI Study Module & Dec 2026 Supplement"],
+        })
+    return {
+        "ai_powered": False,
+        "error": text,
+        "exam_strategy_summary": f"Statistical prediction based on {trend_data.get('total_questions_analyzed', 0)} past questions and Dec 2026 amendment cross-referencing. Add a Gemini API key in Settings for full AI-authored probable questions.",
+        "predicted_questions": fallback_qs,
+    }
+
+
+def summarize_amendments(subject_code: str, amendment_chunks: list[dict]) -> dict:
+    subj = SUBJECTS.get(subject_code, {})
+    if not amendment_chunks:
+        return {
+            "ai_powered": False,
+            "summary": "No December 2026 Amendment Supplement chunks found for this subject.",
+        }
+
+    joined = "\n\n".join(f"[p.{c['page_num']}] {c['content']}" for c in amendment_chunks[:8])
+    prompt = f"""Summarize these December 2026 ICSI Amendment Supplement excerpts for {subj.get('name', subject_code)} ({subject_code}) into concise, high-yield exam revision notes.
+Highlight:
+1. Key Legislative / SEBI / MCA / IBBI Changes (up to 31st May 2026)
+2. Direct Exam Impact (what new case study or question can be framed in Dec 2026)
+
+EXCERPTS:
+{joined[:12000]}
+
+Format cleanly in Markdown with bullet points and bold section numbers."""
+
+    ok, text = _call_gemini(prompt, temperature=0.3)
+    if ok:
+        return {"ai_powered": True, "summary": text}
+    return {
+        "ai_powered": False,
+        "summary": "Gemini API key not configured. Showing raw indexed amendment excerpts below.",
+    }
+
+
+def generate_mock_paper(subject_code: str, trend_data: dict, rag_context: dict) -> dict:
+    """Generate a 100-Mark, 6-Question December 2026 Predicted Mock Paper."""
+    subj = SUBJECTS.get(subject_code, {})
+    top_preds = trend_data.get("predictions", [])[:6]
+    topics_str = ", ".join(f"{p['topic']} ({p['dominant_type']})" for p in top_preds)
+
+    prompt = f"""You are the Chief Paper Setter for ICSI CS Professional Programme (Syllabus 2022) — December 2026.
+Create a complete **100-Mark, 3-Hour Mock Question Paper** for:
+Subject: {subj.get('name', subject_code)} (Code: {subject_code})
+
+HIGH-PROBABILITY DEC 2026 TOPICS TO TEST:
+{topics_str}
+
+GROUNDED REFERENCE MATERIAL (Modules, Dec 2026 Amendments, PYQs):
+{rag_context.get('context_text', '')[:12000]}
+
+Format as valid JSON ONLY:
+{{
+  "paper_title": "ICSI CS Professional Mock Test — December 2026 ({subj.get('short', subject_code)})",
+  "total_marks": 100,
+  "time_allowed": "3 Hours",
+  "questions": [
+    {{
+      "q_num": "Question 1",
+      "marks": 20,
+      "topic": "Topic tested",
+      "question_text": "Full question with sub-parts (a), (b), (c), (d) in Markdown",
+      "marking_key": "Concise bullet-point ICSI guideline answer & section citations in Markdown"
+    }}
+  ]
+}}
+Include 6 questions totaling 100 marks (e.g., 20+15+15+20+15+15 or 20+16+16+16+16+16)."""
+
+    ok, text = _call_gemini(prompt, temperature=0.4)
+    if ok:
+        cleaned = text.strip()
+        if cleaned.startswith("```"):
+            cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0]
+        try:
+            data = json.loads(cleaned.strip())
+            data["ai_powered"] = True
+            return data
+        except Exception:
+            pass
+
+    # Offline fallback: assemble 6 real PYQs for that subject
+    pyqs = rag_context.get("pyqs", [])
+    fallback_qs = []
+    for idx, p in enumerate(top_preds[:6], 1):
+        pyq_match = pyqs[idx - 1] if idx - 1 < len(pyqs) else None
+        fallback_qs.append({
+            "q_num": f"Question {idx}",
+            "marks": (pyq_match["marks"] if pyq_match and pyq_match["marks"] else 16),
+            "topic": p["topic"],
+            "question_text": (pyq_match["question_text"][:1500] if pyq_match else f"Examine the statutory framework and practical application of **{p['topic']}** with reference to recent May 2026 updates."),
+            "marking_key": (pyq_match["answer_text"][:1500] if pyq_match and pyq_match.get("answer_text") else "Configure `GEMINI_API_KEY` in Settings to generate full custom 100-mark AI mock papers and marking keys."),
+        })
+    return {
+        "ai_powered": False,
+        "paper_title": f"Mock Paper — {subj.get('short', subject_code)} (PYQ & Trend Assembly)",
+        "total_marks": 100,
+        "time_allowed": "3 Hours",
+        "questions": fallback_qs,
+    }

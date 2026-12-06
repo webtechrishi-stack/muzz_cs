@@ -1,0 +1,279 @@
+import os
+from flask import Flask, jsonify, render_template, request
+from config import SUBJECTS, EXAM_SESSIONS_ORDER
+from core.db import init_db, get_corpus_stats, db_session
+from core.rag import search_questions, search_knowledge, get_rag_context
+from core.predictor import analyze_subject_trends
+from core.ai_engine import (
+    get_api_key,
+    save_api_key,
+    generate_practice_question,
+    evaluate_student_answer,
+    predict_dec2026_questions,
+    summarize_amendments,
+    generate_mock_paper,
+)
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "cs-dec-2026-secret-key")
+
+
+@app.context_processor
+def inject_globals():
+    return {
+        "subjects": SUBJECTS,
+        "sessions_order": EXAM_SESSIONS_ORDER,
+        "has_api_key": bool(get_api_key()),
+        "current_model": os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+    }
+
+
+@app.route("/")
+def dashboard():
+    stats = get_corpus_stats()
+    group1 = [s for s in SUBJECTS.values() if s["group"] == "Group 1"]
+    group2 = [s for s in SUBJECTS.values() if s["group"] == "Group 2"]
+
+    with db_session() as conn:
+        subj_counts = {
+            r["subject_code"]: r["cnt"]
+            for r in conn.execute(
+                "SELECT subject_code, COUNT(*) as cnt FROM questions GROUP BY subject_code"
+            ).fetchall()
+        } if stats["total_questions"] > 0 else {}
+        recent_practice = conn.execute(
+            "SELECT * FROM practice_history ORDER BY created_at DESC LIMIT 5"
+        ).fetchall() if stats["total_questions"] > 0 else []
+
+    return render_template(
+        "dashboard.html",
+        stats=stats,
+        group1=group1,
+        group2=group2,
+        subj_counts=subj_counts,
+        recent_practice=[dict(r) for r in recent_practice],
+    )
+
+
+@app.route("/pyqs")
+def pyq_explorer():
+    subject_code = request.args.get("subject", "")
+    session = request.args.get("session", "")
+    q_type = request.args.get("q_type", "")
+    query = request.args.get("q", "").strip()
+
+    results = search_questions(
+        query=query,
+        subject_code=subject_code,
+        session=session,
+        q_type=q_type,
+        limit=40,
+    )
+    return render_template(
+        "pyq_explorer.html",
+        results=results,
+        selected_subject=subject_code,
+        selected_session=session,
+        selected_type=q_type,
+        query=query,
+    )
+
+
+@app.route("/practice")
+def practice_studio():
+    subject_code = request.args.get("subject", "531")
+    if subject_code not in SUBJECTS:
+        subject_code = "531"
+    topic = request.args.get("topic", "")
+    with db_session() as conn:
+        history = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM practice_history ORDER BY created_at DESC LIMIT 10"
+            ).fetchall()
+        ]
+    return render_template(
+        "practice.html",
+        selected_subject=subject_code,
+        selected_topic=topic,
+        history=history,
+    )
+
+
+@app.route("/predictor")
+def predictor_page():
+    subject_code = request.args.get("subject", "531")
+    if subject_code not in SUBJECTS:
+        subject_code = "531"
+    trends = analyze_subject_trends(subject_code)
+    return render_template(
+        "predictor.html",
+        selected_subject=subject_code,
+        trends=trends,
+    )
+
+
+@app.route("/amendments")
+def amendments_page():
+    subject_code = request.args.get("subject", "531")
+    query = request.args.get("q", "").strip()
+    chunks = search_knowledge(query, subject_code=subject_code, doc_type="amendment", limit=20)
+    return render_template(
+        "amendments.html",
+        selected_subject=subject_code,
+        query=query,
+        chunks=chunks,
+    )
+
+
+@app.route("/bookmarks")
+def bookmarks_page():
+    with db_session() as conn:
+        items = [
+            dict(r)
+            for r in conn.execute("SELECT * FROM bookmarks ORDER BY created_at DESC").fetchall()
+        ]
+    return render_template("bookmarks.html", bookmarks=items)
+
+
+@app.route("/mock-exam")
+def mock_exam_page():
+    subject_code = request.args.get("subject", "531")
+    if subject_code not in SUBJECTS:
+        subject_code = "531"
+    return render_template("mock_exam.html", selected_subject=subject_code)
+
+
+# ---------------- JSON APIs ----------------
+
+@app.route("/api/practice/generate", methods=["POST"])
+def api_practice_generate():
+    data = request.get_json(force=True)
+    subject_code = data.get("subject_code", "531")
+    topic = data.get("topic", "").strip() or SUBJECTS.get(subject_code, {}).get("key_topics", ["General"])[0]
+    question_type = data.get("question_type", "Case Study")
+    difficulty = data.get("difficulty", "Exam Standard")
+
+    rag_ctx = get_rag_context(subject_code, topic)
+    result = generate_practice_question(subject_code, topic, question_type, difficulty, rag_ctx)
+    result["sources"] = {
+        "amendments": [{"file": a["source_file"], "page": a["page_num"]} for a in rag_ctx["amendments"]],
+        "modules": [{"file": m["source_file"], "page": m["page_num"]} for m in rag_ctx["modules"]],
+        "pyqs": [{"session": p["session"], "q": p["question_num"]} for p in rag_ctx["pyqs"]],
+    }
+    return jsonify(result)
+
+
+@app.route("/api/practice/evaluate", methods=["POST"])
+def api_practice_evaluate():
+    data = request.get_json(force=True)
+    subject_code = data.get("subject_code", "531")
+    topic = data.get("topic", "")
+    question_type = data.get("question_type", "")
+    question_text = data.get("question_text", "")
+    model_answer = data.get("model_answer", "")
+    user_answer = data.get("user_answer", "").strip()
+
+    if not user_answer:
+        return jsonify({"error": "Please write an answer before submitting for evaluation."}), 400
+
+    feedback = evaluate_student_answer(subject_code, question_text, model_answer, user_answer)
+
+    with db_session() as conn:
+        conn.execute(
+            """INSERT INTO practice_history
+            (subject_code, topic, question_type, prompt_question, user_answer, ai_feedback, score_estimate)
+            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (
+                subject_code,
+                topic,
+                question_type,
+                question_text[:1500],
+                user_answer[:3000],
+                str(feedback.get("verdict", "")),
+                str(feedback.get("score_estimate", "")),
+            ),
+        )
+    return jsonify(feedback)
+
+
+@app.route("/api/predictor/trends/<subject_code>")
+def api_predictor_trends(subject_code):
+    return jsonify(analyze_subject_trends(subject_code))
+
+
+@app.route("/api/predictor/ai-predict", methods=["POST"])
+def api_predictor_ai_predict():
+    data = request.get_json(force=True)
+    subject_code = data.get("subject_code", "531")
+    trends = analyze_subject_trends(subject_code)
+    top_topics = " ".join(p["topic"] for p in trends.get("predictions", [])[:4])
+    rag_ctx = get_rag_context(subject_code, top_topics)
+    result = predict_dec2026_questions(subject_code, trends, rag_ctx)
+    return jsonify(result)
+
+
+@app.route("/api/amendments/summarize", methods=["POST"])
+def api_amendments_summarize():
+    data = request.get_json(force=True)
+    subject_code = data.get("subject_code", "531")
+    chunks = search_knowledge("", subject_code=subject_code, doc_type="amendment", limit=10)
+    return jsonify(summarize_amendments(subject_code, chunks))
+
+
+@app.route("/api/mock-exam/generate", methods=["POST"])
+def api_mock_exam_generate():
+    data = request.get_json(force=True)
+    subject_code = data.get("subject_code", "531")
+    trends = analyze_subject_trends(subject_code)
+    top_topics = " ".join(p["topic"] for p in trends.get("predictions", [])[:5])
+    rag_ctx = get_rag_context(subject_code, top_topics)
+    return jsonify(generate_mock_paper(subject_code, trends, rag_ctx))
+
+
+@app.route("/api/bookmarks", methods=["POST"])
+def api_add_bookmark():
+    data = request.get_json(force=True)
+    with db_session() as conn:
+        cur = conn.execute(
+            """INSERT INTO bookmarks (subject_code, title, source_tag, question_text, answer_text, note)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                data.get("subject_code", "531"),
+                data.get("title", "Bookmarked Question")[:180],
+                data.get("source_tag", ""),
+                data.get("question_text", ""),
+                data.get("answer_text", ""),
+                data.get("note", ""),
+            ),
+        )
+        bid = cur.lastrowid
+    return jsonify({"ok": True, "id": bid})
+
+
+@app.route("/api/bookmarks/<int:bookmark_id>", methods=["DELETE"])
+def api_delete_bookmark(bookmark_id):
+    with db_session() as conn:
+        conn.execute("DELETE FROM bookmarks WHERE id = ?", (bookmark_id,))
+    return jsonify({"ok": True})
+
+
+@app.route("/api/settings/api-key", methods=["POST"])
+def api_save_key():
+    data = request.get_json(force=True)
+    key = data.get("api_key", "").strip()
+    model = data.get("model", "gemini-2.5-flash").strip()
+    if not key:
+        return jsonify({"error": "API key cannot be empty."}), 400
+    save_api_key(key, model)
+    return jsonify({"ok": True, "has_api_key": True, "model": model})
+
+
+@app.route("/api/health")
+def api_health():
+    return jsonify({"status": "ok", "stats": get_corpus_stats(), "has_api_key": bool(get_api_key())})
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(debug=True, host="127.0.0.1", port=5000)

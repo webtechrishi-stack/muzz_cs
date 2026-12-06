@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}AI Practice Studio — CS Professional Dec 2026{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div>
+        <h2 class="text-2xl font-bold text-white">AI Practice Studio &amp; Examiner Evaluator</h2>
+        <p class="text-sm text-slate-400 mt-1">Generate custom ICSI-style questions grounded in Study Modules, Dec 2026 Amendments &amp; PYQs — then test your written answers.</p>
+    </div>
+
+    <!-- Generator Controls -->
+    <div class="glass-card rounded-xl p-5 space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1">Subject</label>
+                <select id="pracSubject" onchange="updateTopicSuggestions()"
+                        class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white">
+                    {% for code, s in subjects.items() %}
+                    <option value="{{ code }}" {{ 'selected' if selected_subject == code else '' }}>{{ code }} - {{ s.short }} ({{ s.group }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1">Topic / Chapter</label>
+                <input id="pracTopic" list="topicSuggestions" value="{{ selected_topic }}"
+                       placeholder="Select or type any topic..."
+                       class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white">
+                <datalist id="topicSuggestions"></datalist>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1">Question Type</label>
+                <select id="pracType" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white">
+                    <option value="Case Study">Case Study (Scenario-based)</option>
+                    <option value="Drafting / Specimen">Drafting / Resolution / Deed</option>
+                    <option value="Practical / Computation">Practical / Valuation / Tax</option>
+                    <option value="Analytical / Compliance">Analytical / Compliance</option>
+                    <option value="Short Note / Distinguish">Short Note / Distinguish</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-medium text-slate-400 mb-1">Difficulty</label>
+                <select id="pracDiff" class="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white">
+                    <option value="Exam Standard">Exam Standard (ICSI Dec 2026)</option>
+                    <option value="High Difficulty / Tricky">High Difficulty / Tricky Case</option>
+                    <option value="Quick Revision">Quick Concept Check (5 Marks)</option>
+                </select>
+            </div>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+            <span class="text-xs text-slate-400" id="pracStatus">Ready to generate grounded practice question.</span>
+            <button id="btnGenerate" onclick="generateQuestion()"
+                    class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                Generate Practice Question
+            </button>
+        </div>
+    </div>
+
+    <!-- Generated Question + Answer Workspace -->
+    <div id="practiceWorkspace" class="hidden space-y-6">
+        <div class="glass-card rounded-xl p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 id="qTitle" class="text-lg font-semibold text-white"></h3>
+                    <div id="qSources" class="text-[11px] text-slate-400 mt-1"></div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="qMarks" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"></span>
+                    <span id="qTypeBadge" class="px-2.5 py-1 rounded-lg text-xs bg-sky-500/15 text-sky-300 border border-sky-500/30"></span>
+                    <button id="btnBookmarkPractice" onclick="bookmarkCurrentPractice(this)"
+                            class="px-2.5 py-1 rounded-lg text-xs surface-muted text-heading hover:border-indigo-500/40">
+                        Bookmark
+                    </button>
+                </div>
+            </div>
+            <div id="qBody" class="markdown-body text-slate-200 bg-slate-900/70 p-4 rounded-xl border border-slate-800"></div>
+
+            <!-- Student Answer Pad -->
+            <div class="space-y-3 pt-2">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-indigo-300">Your Answer (Practice Writing Before Checking Model Answer)</label>
+                <textarea id="userAnswer" rows="7" placeholder="Write your structured ICSI answer here:&#10;1. Relevant Legal Provisions (Sections / Regulations / Secretarial Standards)&#10;2. Facts & Analysis&#10;3. Conclusion / Advice..."
+                          class="w-full p-4 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <button onclick="evaluateAnswer()" id="btnEvaluate"
+                            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition">
+                        <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                        Evaluate Like ICSI Examiner
+                    </button>
+                    <button onclick="document.getElementById('modelAnswerBox').classList.toggle('hidden')"
+                            class="text-xs text-indigo-400 hover:text-indigo-300 font-medium">
+                        Toggle Model Guideline Answer &amp; CA-to-CS Tips
+                    </button>
+                </div>
+            </div>
+
+            <!-- AI Evaluation Output -->
+            <div id="evalBox" class="hidden p-4 rounded-xl bg-indigo-950/30 border border-indigo-500/30 space-y-3"></div>
+
+            <!-- Model Answer -->
+            <div id="modelAnswerBox" class="hidden space-y-3 pt-2 border-t border-slate-800">
+                <div class="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/25">
+                    <div class="text-xs font-semibold text-emerald-400 mb-2">MODEL GUIDELINE ANSWER</div>
+                    <div id="qModelAnswer" class="markdown-body text-slate-300"></div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/25">
+                    <div class="text-xs font-semibold text-amber-300 mb-1">EXAMINER TIPS (CA → CS)</div>
+                    <div id="qTips" class="text-xs text-slate-300 leading-relaxed"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SUBJECT_TOPICS = {
+    {% for code, s in subjects.items() %}
+    "{{ code }}": {{ s.key_topics | tojson }},
+    {% endfor %}
+};
+
+let currentQuestionData = null;
+
+function updateTopicSuggestions() {
+    const code = document.getElementById('pracSubject').value;
+    const dl = document.getElementById('topicSuggestions');
+    dl.innerHTML = '';
+    (SUBJECT_TOPICS[code] || []).forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t;
+        dl.appendChild(opt);
+    });
+}
+updateTopicSuggestions();
+
+async function generateQuestion() {
+    const btn = document.getElementById('btnGenerate');
+    const status = document.getElementById('pracStatus');
+    btn.disabled = true;
+    btn.classList.add('opacity-60');
+    status.textContent = 'Retrieving ICSI Modules, Dec 2026 Amendments & PYQs, and generating question...';
+
+    try {
+        const res = await fetch('/api/practice/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                subject_code: document.getElementById('pracSubject').value,
+                topic: document.getElementById('pracTopic').value,
+                question_type: document.getElementById('pracType').value,
+                difficulty: document.getElementById('pracDiff').value
+            })
+        });
+        const data = await res.json();
+        currentQuestionData = data;
+
+        document.getElementById('practiceWorkspace').classList.remove('hidden');
+        document.getElementById('qTitle').textContent = data.title || 'Practice Question';
+        document.getElementById('qMarks').textContent = (data.marks || 10) + ' Marks';
+        document.getElementById('qTypeBadge').textContent = data.question_type || '';
+        document.getElementById('qBody').innerHTML = renderMarkdown(data.question_body || '');
+        document.getElementById('qModelAnswer').innerHTML = renderMarkdown(data.model_answer || '');
+        document.getElementById('qTips').textContent = data.examiner_tips || '';
+        const bmBtn = document.getElementById('btnBookmarkPractice');
+        if (bmBtn) { bmBtn.textContent = 'Bookmark'; bmBtn.disabled = false; bmBtn.classList.remove('opacity-70'); }
+        document.getElementById('modelAnswerBox').classList.add('hidden');
+        document.getElementById('evalBox').classList.add('hidden');
+
+        const s = data.sources || {};
+        const srcText = [
+            s.amendments?.length ? `${s.amendments.length} Dec '26 Amendment excerpts` : null,
+            s.modules?.length ? `${s.modules.length} ICSI Module excerpts` : null,
+            s.pyqs?.length ? `${s.pyqs.length} Past Papers` : null
+        ].filter(Boolean).join(' • ');
+        document.getElementById('qSources').textContent = srcText ? `Grounded in: ${srcText}` : '';
+        status.textContent = data.ai_powered ? 'Generated by Gemini AI with ICSI RAG.' : 'Offline PYQ/Reference mode (configure Gemini Key for custom AI).';
+    } catch (err) {
+        status.textContent = 'Error: ' + err.message;
+    } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+    }
+}
+
+async function bookmarkCurrentPractice(btn) {
+    if (!currentQuestionData) return;
+    await bookmarkItem(
+        document.getElementById('pracSubject').value,
+        currentQuestionData.title || 'AI Practice Question',
+        currentQuestionData.question_type || 'Practice',
+        currentQuestionData.question_body || '',
+        currentQuestionData.model_answer || '',
+        btn
+    );
+}
+
+async function evaluateAnswer() {
+    if (!currentQuestionData) return;
+    const ans = document.getElementById('userAnswer').value.trim();
+    if (!ans) { alert('Please write your answer first.'); return; }
+
+    const btn = document.getElementById('btnEvaluate');
+    btn.disabled = true;
+    btn.textContent = 'Evaluating...';
+
+    try {
+        const res = await fetch('/api/practice/evaluate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                subject_code: document.getElementById('pracSubject').value,
+                topic: document.getElementById('pracTopic').value,
+                question_type: currentQuestionData.question_type,
+                question_text: currentQuestionData.question_body,
+                model_answer: currentQuestionData.model_answer,
+                user_answer: ans
+            })
+        });
+        const fb = await res.json();
+        const box = document.getElementById('evalBox');
+        box.classList.remove('hidden');
+        box.innerHTML = `
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-white">Examiner Verdict: ${fb.verdict || ''}</span>
+                <span class="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold">${fb.score_estimate || ''}</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div class="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
+                    <div class="font-semibold text-emerald-400 mb-1">Strengths</div>
+                    <ul class="list-disc list-inside space-y-1 text-slate-300">${(fb.strengths || []).map(x => `<li>${x}</li>`).join('')}</ul>
+                </div>
+                <div class="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
+                    <div class="font-semibold text-rose-400 mb-1">Missing Statutory Points</div>
+                    <ul class="list-disc list-inside space-y-1 text-slate-300">${(fb.missing_points || []).map(x => `<li>${x}</li>`).join('')}</ul>
+                </div>
+            </div>
+            <div class="text-xs text-amber-300"><strong>CA → CS Tip:</strong> ${fb.ca_to_cs_tip || ''}</div>
+        `;
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="check-circle-2" class="w-4 h-4"></i> Evaluate Like ICSI Examiner';
+        lucide.createIcons();
+    }
+}
+</script>
+{% endblock %}

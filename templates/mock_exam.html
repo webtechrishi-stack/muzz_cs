@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}100-Mark Mock Exam Simulator — CS Professional Dec 2026{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-2xl font-bold text-heading">100-Mark, 3-Hour Mock Exam Simulator</h2>
+            <p class="text-sm text-muted mt-1">Assembles a full 6-question December 2026 predicted paper weighted by high-probability topics &amp; amendments.</p>
+        </div>
+        <div class="flex items-center gap-3">
+            <div id="examTimer" class="px-4 py-2 rounded-xl surface-muted font-mono text-sm font-bold text-indigo-400">
+                03:00:00
+            </div>
+            <button onclick="toggleTimer()" id="btnTimer" class="px-3.5 py-2 rounded-xl surface-muted text-xs font-medium text-heading hover:border-indigo-500/40">
+                Start Timer
+            </button>
+        </div>
+    </div>
+
+    <div class="glass-card rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex items-center gap-3 flex-1">
+            <label class="text-xs font-medium text-muted shrink-0">Select Paper:</label>
+            <select id="mockSubject" class="px-3 py-2 rounded-lg input-field text-sm max-w-md w-full">
+                {% for code, s in subjects.items() %}
+                <option value="{{ code }}" {{ 'selected' if selected_subject == code else '' }}>{{ code }} - {{ s.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button id="btnGenMock" onclick="generateMock()"
+                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            Generate 100-Mark Dec 2026 Paper
+        </button>
+    </div>
+
+    <div id="mockPaperContainer" class="hidden space-y-5">
+        <div class="glass-card rounded-xl p-5 flex items-center justify-between">
+            <div>
+                <h3 id="mockTitle" class="text-lg font-bold text-heading"></h3>
+                <p id="mockMeta" class="text-xs text-muted mt-0.5"></p>
+            </div>
+            <button onclick="window.print()" class="px-3.5 py-2 rounded-lg surface-muted text-xs font-medium text-heading">
+                Print / Save PDF
+            </button>
+        </div>
+        <div id="mockQuestionsList" class="space-y-4"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let secondsLeft = 10800;
+let timerId = null;
+
+function formatTime(sec) {
+    const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+    const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+}
+
+function toggleTimer() {
+    const btn = document.getElementById('btnTimer');
+    if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+        btn.textContent = 'Resume Timer';
+    } else {
+        btn.textContent = 'Pause Timer';
+        timerId = setInterval(() => {
+            if (secondsLeft > 0) {
+                secondsLeft--;
+                document.getElementById('examTimer').textContent = formatTime(secondsLeft);
+            }
+        }, 1000);
+    }
+}
+
+async function generateMock() {
+    const btn = document.getElementById('btnGenMock');
+    btn.disabled = true;
+    btn.textContent = 'Assembling 100-Mark Predicted Paper...';
+    try {
+        const res = await fetch('/api/mock-exam/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subject_code: document.getElementById('mockSubject').value })
+        });
+        const data = await res.json();
+        document.getElementById('mockPaperContainer').classList.remove('hidden');
+        document.getElementById('mockTitle').textContent = data.paper_title || 'Mock Question Paper';
+        document.getElementById('mockMeta').textContent = `Time Allowed: ${data.time_allowed || '3 Hours'} • Maximum Marks: ${data.total_marks || 100}`;
+
+        const list = document.getElementById('mockQuestionsList');
+        list.innerHTML = (data.questions || []).map(q => `
+            <div class="glass-card rounded-xl p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="text-sm font-bold text-indigo-400">${q.q_num} • ${q.topic}</span>
+                    <span class="px-2.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 text-xs font-semibold">${q.marks} Marks</span>
+                </div>
+                <div class="markdown-body text-body surface-muted p-4 rounded-lg text-sm">${renderMarkdown(q.question_text)}</div>
+                <details class="group">
+                    <summary class="cursor-pointer text-xs font-semibold text-emerald-500 select-none">Reveal Marking Key &amp; Guideline Citations</summary>
+                    <div class="mt-2 markdown-body text-body bg-emerald-500/5 p-4 rounded-lg border border-emerald-500/20 text-sm">${renderMarkdown(q.marking_key)}</div>
+                </details>
+            </div>
+        `).join('');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4"></i> Generate 100-Mark Dec 2026 Paper';
+        lucide.createIcons();
+    }
+}
+</script>
+{% endblock %}

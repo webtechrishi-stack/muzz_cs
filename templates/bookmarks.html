@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Revision Bookmarks — CS Professional Dec 2026{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div>
+        <h2 class="text-2xl font-bold text-heading">Last-Day Revision Bookmarks</h2>
+        <p class="text-sm text-muted mt-1">Saved Past Year Questions and AI-generated practice questions for quick pre-exam revision.</p>
+    </div>
+
+    <div class="space-y-4">
+        {% for b in bookmarks %}
+        <div id="bm-{{ b.id }}" class="glass-card rounded-xl p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded text-xs font-mono font-semibold bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                        {{ b.subject_code }}
+                    </span>
+                    <h3 class="text-sm font-semibold text-heading">{{ b.title }}</h3>
+                    {% if b.source_tag %}
+                    <span class="text-xs text-muted">• {{ b.source_tag }}</span>
+                    {% endif %}
+                </div>
+                <button onclick="deleteBookmark({{ b.id }})"
+                        class="text-xs text-rose-400 hover:text-rose-300 px-2 py-1 rounded surface-muted">
+                    Remove
+                </button>
+            </div>
+            <div class="prose-exam text-body surface-muted p-4 rounded-lg text-sm">{{ b.question_text }}</div>
+            {% if b.answer_text %}
+            <details class="group">
+                <summary class="cursor-pointer text-xs font-semibold text-emerald-500 hover:text-emerald-400 select-none">
+                    View Saved Model / Guideline Answer
+                </summary>
+                <div class="mt-2 markdown-body text-body bg-emerald-500/5 p-4 rounded-lg border border-emerald-500/20 text-sm" data-md="{{ b.answer_text | e }}"></div>
+            </details>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="glass-card rounded-xl p-10 text-center text-muted text-sm">
+            No bookmarks yet. Click <strong>Bookmark</strong> on any question in the PYQ Bank or AI Practice Studio to save it here.
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-md]').forEach(el => {
+    el.innerHTML = renderMarkdown(el.getAttribute('data-md'));
+});
+
+async function deleteBookmark(id) {
+    const res = await fetch(`/api/bookmarks/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+        document.getElementById(`bm-${id}`)?.remove();
+    }
+}
+</script>
+{% endblock %}

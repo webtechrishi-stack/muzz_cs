@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ICSI CS Professional AI Prep — Dec 2026{% endblock %}</title>
+    <script>
+        if (localStorage.getItem('cs_prep_theme') === 'light') {
+            document.documentElement.classList.remove('dark');
+        }
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { darkMode: 'class' };</script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
+<body class="min-h-screen flex antialiased">
+
+    <!-- Sidebar -->
+    <aside class="w-64 shrink-0 border-r app-sidebar flex-col justify-between hidden md:flex md:sticky md:top-0 md:h-screen md:overflow-hidden">
+        <div>
+            <div class="p-5 border-b border-slate-800/40">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-lg bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+                            <i data-lucide="scale" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <h1 class="font-bold text-sm tracking-tight text-heading">CS Prof. AI</h1>
+                            <p class="text-[11px] text-indigo-500 font-medium">Dec 2026 • CA-to-CS</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="p-3 space-y-1 text-sm">
+                <a href="{{ url_for('dashboard') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ 'bg-indigo-600/15 text-indigo-500 border border-indigo-500/30 font-medium' if request.endpoint == 'dashboard' else 'text-muted hover:bg-indigo-500/10 hover:text-heading' }}">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    <span>Dashboard</span>
+                </a>
+                <a href="{{ url_for('predictor_page') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ 'bg-indigo-600/15 text-indigo-500 border border-indigo-500/30 font-medium' if request.endpoint == 'predictor_page' else 'text-muted hover:bg-indigo-500/10 hover:text-heading' }}">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>Dec 2026 Predictor</span>
+                </a>
+                <a href="{{ url_for('practice_studio') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ 'bg-indigo-600/15 text-indigo-500 border border-indigo-500/30 font-medium' if request.endpoint == 'practice_studio' else 'text-muted hover:bg-indigo-500/10 hover:text-heading' }}">
+                    <i data-lucide="pen-tool" class="w-4 h-4"></i>
+                    <span>AI Practice Studio</span>
+                </a>
+                <a href="{{ url_for('mock_exam_page') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ 'bg-indigo-600/15 text-indigo-500 border border-indigo-500/30 font-medium' if request.endpoint == 'mock_exam_page' else 'text-muted hover:bg-indigo-500/10 hover:text-heading' }}">
+                    <i data-lucide="timer" class="w-4 h-4"></i>
+                    <span>100-Mark Mock Exam</span>
+                </a>
+                <a href="{{ url_for('pyq_explorer') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ 'bg-indigo-600/15 text-indigo-500 border border-indigo-500/30 font-medium' if request.endpoint == 'pyq_explorer' else 'text-muted hover:bg-indigo-500/10 hover:text-heading' }}">
+                    <i data-lucide="book-open-check" class="w-4 h-4"></i>
+                    <span>PYQ &amp; Guideline Bank</span>
+                </a>
+                <a href="{{ url_for('amendments_page') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ 'bg-indigo-600/15 text-indigo-500 border border-indigo-500/30 font-medium' if request.endpoint == 'amendments_page' else 'text-muted hover:bg-indigo-500/10 hover:text-heading' }}">
+                    <i data-lucide="file-diff" class="w-4 h-4"></i>
+                    <span>Dec 2026 Amendments</span>
+                </a>
+                <a href="{{ url_for('bookmarks_page') }}"
+                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {{ 'bg-indigo-600/15 text-indigo-500 border border-indigo-500/30 font-medium' if request.endpoint == 'bookmarks_page' else 'text-muted hover:bg-indigo-500/10 hover:text-heading' }}">
+                    <i data-lucide="bookmark" class="w-4 h-4"></i>
+                    <span>Revision Bookmarks</span>
+                </a>
+            </nav>
+        </div>
+
+        <div class="p-4 border-t border-slate-800/40 space-y-2.5">
+            <!-- Theme Switch -->
+            <button onclick="toggleTheme()"
+                    class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs surface-muted text-heading hover:border-indigo-500/40 transition">
+                <span class="flex items-center gap-2">
+                    <i data-lucide="sun-moon" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span id="themeToggleLabel">Light Mode</span>
+                </span>
+                <span class="text-[10px] text-muted">Theme</span>
+            </button>
+
+            <button onclick="openApiKeyModal()"
+                    class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs border transition {{ 'border-emerald-500/30 bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20' if has_api_key else 'border-amber-500/40 bg-amber-500/10 text-amber-500 hover:bg-amber-500/20' }}">
+                <span class="flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                    {{ 'Gemini AI Active' if has_api_key else 'Configure Gemini Key' }}
+                </span>
+                <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+            </button>
+            <div class="text-[11px] text-muted leading-relaxed">
+                Syllabus 2022 • Grounded in ICSI Modules, 5-Cycle PYQs &amp; May 2026 Supplements.
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <!-- Mobile Topbar -->
+        <header class="md:hidden flex items-center justify-between px-4 py-3 border-b app-sidebar">
+            <span class="font-bold text-sm text-heading">CS Prof. AI • Dec 2026</span>
+            <div class="flex items-center gap-1.5 text-xs">
+                <a href="{{ url_for('dashboard') }}" class="px-2 py-1 rounded surface-muted">Home</a>
+                <a href="{{ url_for('predictor_page') }}" class="px-2 py-1 rounded surface-muted">Predict</a>
+                <a href="{{ url_for('practice_studio') }}" class="px-2 py-1 rounded surface-muted">Practice</a>
+                <a href="{{ url_for('mock_exam_page') }}" class="px-2 py-1 rounded surface-muted">Mock</a>
+                <button onclick="toggleTheme()" class="px-2 py-1 rounded surface-muted" title="Toggle Theme">☀/☾</button>
+                <button onclick="openApiKeyModal()" class="px-2 py-1 rounded bg-indigo-600 text-white">Key</button>
+            </div>
+        </header>
+
+        <main class="flex-1 p-5 md:p-8 max-w-7xl w-full mx-auto">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Gemini API Key Modal -->
+    <div id="apiKeyModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-semibold text-heading flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-4 h-4 text-indigo-400"></i>
+                    Gemini AI Configuration
+                </h3>
+                <button onclick="closeApiKeyModal()" class="text-muted hover:text-heading">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <p class="text-xs text-muted mb-4">
+                Enter your Google Gemini API key to enable live AI question generation, ICSI examiner answer evaluation, and Dec 2026 probable question synthesis. Saved locally to <code class="text-indigo-400">.env</code>.
+            </p>
+            <form onsubmit="saveApiKeySettings(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-body mb-1">Gemini API Key</label>
+                    <input id="modalApiKeyInput" type="password" placeholder="AIzaSy..."
+                           class="w-full px-3 py-2 rounded-lg input-field text-sm focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-body mb-1">Model</label>
+                    <select id="modalModelSelect"
+                            class="w-full px-3 py-2 rounded-lg input-field text-sm focus:outline-none focus:border-indigo-500">
+                        <option value="gemini-2.5-flash" {{ 'selected' if current_model == 'gemini-2.5-flash' else '' }}>gemini-2.5-flash (Fast &amp; Balanced)</option>
+                        <option value="gemini-2.5-pro" {{ 'selected' if current_model == 'gemini-2.5-pro' else '' }}>gemini-2.5-pro (Deep Legal Reasoning)</option>
+                    </select>
+                </div>
+                <div id="modalKeyStatus" class="text-xs"></div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeApiKeyModal()" class="px-4 py-2 rounded-lg text-xs surface-muted hover:opacity-80">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-lg text-xs bg-indigo-600 text-white font-medium hover:bg-indigo-500">Save &amp; Activate</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script>lucide.createIcons();</script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

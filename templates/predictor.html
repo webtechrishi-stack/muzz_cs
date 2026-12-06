@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}Dec 2026 Exam Predictor — CS Professional{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-2xl font-bold text-white">December 2026 Exam Predictor</h2>
+            <p class="text-sm text-slate-400 mt-1">
+                Combines 5-cycle PYQ frequency (June 2024 – June 2026), topic rotation gaps, and May 2026 Amendment Supplements.
+            </p>
+        </div>
+        <form method="GET" action="{{ url_for('predictor_page') }}" class="flex items-center gap-2">
+            <select name="subject" onchange="this.form.submit()"
+                    class="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+                {% for code, s in subjects.items() %}
+                <option value="{{ code }}" {{ 'selected' if selected_subject == code else '' }}>{{ code }} - {{ s.short }} ({{ s.group }})</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+
+    <!-- Subject Banner & AI Predict CTA -->
+    <div class="glass-card rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <div class="text-xs text-indigo-400 font-mono font-semibold">{{ trends.subject.code }} • {{ trends.subject.group }} • {{ trends.subject.paper }}</div>
+            <h3 class="text-lg font-bold text-white mt-0.5">{{ trends.subject.name }}</h3>
+            <p class="text-xs text-slate-400 mt-1">
+                Analyzed <span class="text-white font-semibold">{{ trends.total_questions_analyzed }}</span> past questions
+                • <span class="text-amber-300 font-semibold">{{ trends.amendment_chunks_count }}</span> Dec 2026 Amendment chunks indexed
+            </p>
+        </div>
+        <button id="btnAiPredict" onclick="runAiPrediction()"
+                class="shrink-0 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition shadow-lg shadow-indigo-600/20">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            Generate AI Probable Questions (Dec 2026)
+        </button>
+    </div>
+
+    <!-- AI Probable Questions Container -->
+    <div id="aiPredictBox" class="hidden glass-card rounded-xl p-5 space-y-4 border-indigo-500/40">
+        <div class="flex items-center justify-between">
+            <h4 class="text-base font-semibold text-white flex items-center gap-2">
+                <i data-lucide="wand-2" class="w-4 h-4 text-indigo-400"></i>
+                Top 5 Predicted Questions for December 2026
+            </h4>
+            <span id="aiPredictBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300"></span>
+        </div>
+        <p id="aiStrategySummary" class="text-xs text-slate-300 leading-relaxed"></p>
+        <div id="aiPredictedList" class="space-y-3"></div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="glass-card rounded-xl p-5">
+            <h4 class="text-sm font-semibold text-white mb-3">Question Type Distribution (All Cycles)</h4>
+            <div class="h-60">
+                <canvas id="typeChart"></canvas>
+            </div>
+        </div>
+        <div class="glass-card rounded-xl p-5">
+            <h4 class="text-sm font-semibold text-white mb-3">Questions Indexed Per Exam Session</h4>
+            <div class="h-60">
+                <canvas id="sessionChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Topic Probability Heatmap Table -->
+    <div class="glass-card rounded-xl p-5 overflow-x-auto">
+        <h4 class="text-sm font-semibold text-white mb-4">Topic Probability &amp; Rotation Matrix — Dec 2026</h4>
+        <table class="w-full text-left text-xs">
+            <thead class="text-slate-400 border-b border-slate-800">
+                <tr>
+                    <th class="pb-3 pr-4">Topic</th>
+                    <th class="pb-3 pr-4">Dec '26 Prob.</th>
+                    <th class="pb-3 pr-4">Priority</th>
+                    <th class="pb-3 pr-4">Expected Format</th>
+                    <th class="pb-3 pr-4">Past Hits</th>
+                    <th class="pb-3 pr-4">Study ROI</th>
+                    <th class="pb-3 pr-4">Rationale</th>
+                    <th class="pb-3">Action</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/70">
+                {% for p in trends.predictions %}
+                <tr class="hover:bg-slate-900/50">
+                    <td class="py-3 pr-4 font-medium text-slate-200">{{ p.topic }}</td>
+                    <td class="py-3 pr-4">
+                        <div class="flex items-center gap-2">
+                            <div class="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                                <div class="h-full rounded-full {{ 'bg-emerald-400' if p.probability >= 80 else ('bg-indigo-400' if p.probability >= 64 else 'bg-slate-500') }}"
+                                     style="width: {{ p.probability }}%"></div>
+                            </div>
+                            <span class="font-mono font-semibold text-white">{{ p.probability }}%</span>
+                        </div>
+                    </td>
+                    <td class="py-3 pr-4">
+                        <span class="px-2 py-0.5 rounded text-[11px] {{ 'bg-emerald-500/15 text-emerald-300' if p.tier == 'Must-Prepare' else ('bg-indigo-500/15 text-indigo-300' if p.tier == 'High Probability' else 'bg-slate-800 text-slate-400') }}">
+                            {{ p.tier }}
+                        </span>
+                    </td>
+                    <td class="py-3 pr-4 text-sky-300">{{ p.dominant_type }}</td>
+                    <td class="py-3 pr-4 font-mono text-slate-300">{{ p.appearances }}</td>
+                    <td class="py-3 pr-4">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-medium {{ 'bg-rose-500/15 text-rose-400' if 'Revise Now' in p.roi_label or 'High ROI' in p.roi_label else ('bg-emerald-500/15 text-emerald-400' if p.roi_label == 'Strong' else 'bg-slate-800 text-slate-400') }}">
+                            {{ p.roi_label }}
+                        </span>
+                        <div class="text-[10px] text-slate-500 mt-0.5">{{ p.practice_status }}</div>
+                    </td>
+                    <td class="py-3 pr-4 text-slate-400">{{ p.rationale }}</td>
+                    <td class="py-3">
+                        <a href="{{ url_for('practice_studio', subject=selected_subject, topic=p.topic) }}"
+                           class="text-indigo-400 hover:text-indigo-300 font-medium">Practice →</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const typeCounts = {{ trends.type_counts | tojson }};
+const sessionCounts = {{ trends.session_counts | tojson }};
+const sessionsOrder = {{ sessions_order | tojson }};
+
+function getChartColors() {
+    const isDark = document.documentElement.classList.contains('dark');
+    return {
+        tick: isDark ? '#94a3b8' : '#475569',
+        legend: isDark ? '#cbd5e1' : '#334155',
+        grid: isDark ? '#1e293b' : '#e2e8f0'
+    };
+}
+
+let cCols = getChartColors();
+const typeChart = new Chart(document.getElementById('typeChart'), {
+    type: 'doughnut',
+    data: {
+        labels: Object.keys(typeCounts),
+        datasets: [{
+            data: Object.values(typeCounts),
+            backgroundColor: ['#6366f1', '#10b981', '#0ea5e9', '#f59e0b', '#ec4899'],
+            borderWidth: 0
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: 'right', labels: { color: cCols.legend, font: { size: 11 } } } }
+    }
+});
+
+const sessionChart = new Chart(document.getElementById('sessionChart'), {
+    type: 'bar',
+    data: {
+        labels: sessionsOrder,
+        datasets: [{
+            label: 'Questions',
+            data: sessionsOrder.map(s => sessionCounts[s] || 0),
+            backgroundColor: '#6366f1',
+            borderRadius: 6
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: { beginAtZero: true, ticks: { color: cCols.tick }, grid: { color: cCols.grid } },
+            x: { ticks: { color: cCols.tick }, grid: { display: false } }
+        },
+        plugins: { legend: { display: false } }
+    }
+});
+
+window.onThemeChanged = function() {
+    const cols = getChartColors();
+    typeChart.options.plugins.legend.labels.color = cols.legend;
+    typeChart.update();
+    sessionChart.options.scales.y.ticks.color = cols.tick;
+    sessionChart.options.scales.y.grid.color = cols.grid;
+    sessionChart.options.scales.x.ticks.color = cols.tick;
+    sessionChart.update();
+};
+
+async function runAiPrediction() {
+    const btn = document.getElementById('btnAiPredict');
+    btn.disabled = true;
+    btn.textContent = 'Analyzing Trends & Dec 2026 Amendments...';
+
+    try {
+        const res = await fetch('/api/predictor/ai-predict', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ subject_code: '{{ selected_subject }}' })
+        });
+        const data = await res.json();
+        const box = document.getElementById('aiPredictBox');
+        box.classList.remove('hidden');
+        document.getElementById('aiPredictBadge').textContent = data.ai_powered ? 'Gemini AI Synthesis' : 'Statistical Mode';
+        document.getElementById('aiStrategySummary').textContent = data.exam_strategy_summary || '';
+
+        const list = document.getElementById('aiPredictedList');
+        list.innerHTML = (data.predicted_questions || []).map(q => `
+            <div class="p-4 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-indigo-300">#${q.rank} • ${q.topic}</span>
+                    <div class="flex items-center gap-2 text-[11px]">
+                        <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold">${q.probability}% Prob.</span>
+                        <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300">${q.expected_marks || ''} • ${q.question_type || ''}</span>
+                    </div>
+                </div>
+                <p class="text-sm text-slate-200 leading-relaxed">${q.probable_question}</p>
+                <p class="text-xs text-amber-300/90"><strong>Why Dec 2026:</strong> ${q.why_dec_2026}</p>
+                <div class="text-[11px] text-slate-400"><strong>Key Provisions:</strong> ${(q.key_provisions_to_cite || []).join(' • ')}</div>
+            </div>
+        `).join('');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4"></i> Generate AI Probable Questions (Dec 2026)';
+        lucide.createIcons();
+    }
+}
+</script>
+{% endblock %}
