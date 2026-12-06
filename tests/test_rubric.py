@@ -79,8 +79,12 @@ def test_structure_check_short_answer():
 
 
 def test_rubric_caching_and_grading():
+    from core.db import db_session
+    from core.rubric import _question_hash
     calls = {"rubric": 0, "grade": 0}
     unique_q = "Unique Test Question for Phase 2 Caching Check 98765"
+    with db_session() as conn:
+        conn.execute("DELETE FROM question_rubrics WHERE question_hash = ?", (_question_hash(unique_q, 5.0),))
 
     def mock_llm(prompt, temperature=0.1):
         if "creating a strict marking scheme" in prompt:

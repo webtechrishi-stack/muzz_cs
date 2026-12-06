@@ -1,8 +1,9 @@
 import json
 import os
+import random
 from datetime import date
 import logging
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
 from config import SUBJECTS, EXAM_SESSIONS_ORDER
 from core.db import init_db, get_corpus_stats, db_session
 from core.rag import search_questions, search_knowledge, get_rag_context, get_chunk_by_id
@@ -47,11 +48,38 @@ def inject_globals():
         "sessions_order": EXAM_SESSIONS_ORDER,
         "has_api_key": bool(get_api_key()),
         "current_model": os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+        "student_name": session.get("student_name", "Muskan"),
     }
+
+
+MOTIVATIONS = [
+    "You've already conquered tough CA exams, Muskan — one focused chapter at a time, CS Professional December 2026 is yours! ✨",
+    "Small daily wins build big exam-hall confidence. Breathe, focus on the provisions, and shine this December! 🌟",
+    "CA + CS is a powerhouse combination, Muskan. Every section you revise today brings you closer to adding CS to your name! 💪",
+    "Consistency beats intensity. Trust your preparation, write with crisp ICSI structure, and ace December 2026! 🚀",
+]
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login_page():
+    if request.method == "POST":
+        name = (request.form.get("student_name") or "Muskan").strip() or "Muskan"
+        session["welcomed"] = True
+        session["student_name"] = name
+        return redirect(url_for("dashboard"))
+    return render_template("login.html", motivation=random.choice(MOTIVATIONS))
+
+
+@app.route("/logout")
+def logout_page():
+    session.pop("welcomed", None)
+    return redirect(url_for("login_page"))
 
 
 @app.route("/")
 def dashboard():
+    if not session.get("welcomed"):
+        return redirect(url_for("login_page"))
     stats = get_corpus_stats()
     group1 = [s for s in SUBJECTS.values() if s["group"] == "Group 1"]
     group2 = [s for s in SUBJECTS.values() if s["group"] == "Group 2"]

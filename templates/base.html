@@ -30,7 +30,7 @@
                         </div>
                         <div>
                             <h1 class="font-bold text-sm tracking-tight text-heading">CS Prof. AI</h1>
-                            <p class="text-[11px] text-indigo-500 font-medium">Dec 2026 • CA-to-CS</p>
+                            <p class="text-[11px] text-indigo-500 font-medium">Hi {{ student_name }} 😊 • Dec '26</p>
                         </div>
                     </div>
                 </div>
@@ -99,8 +99,9 @@
                 </span>
                 <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
             </button>
-            <div class="text-[11px] text-muted leading-relaxed">
-                Syllabus 2022 • Grounded in ICSI Modules, 5-Cycle PYQs &amp; May 2026 Supplements.
+            <div class="flex items-center justify-between text-[11px] text-muted leading-relaxed">
+                <span>Syllabus 2022 • Dec 2026</span>
+                <a href="{{ url_for('logout_page') }}" class="text-indigo-400 hover:underline">Welcome Screen</a>
             </div>
         </div>
     </aside>

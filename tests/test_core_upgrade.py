@@ -52,3 +52,18 @@ def test_health_and_input_validation():
 
     r_empty = c.post("/api/practice/evaluate", json={"subject_code": "531", "user_answer": ""})
     assert r_empty.status_code == 400
+
+
+def test_login_welcome_muskan():
+    c = app.test_client()
+    r_root = c.get("/")
+    assert r_root.status_code == 302
+    assert "/login" in r_root.headers["Location"]
+
+    r_login = c.get("/login")
+    assert r_login.status_code == 200
+    assert b"Welcome, Muskan!" in r_login.data
+
+    r_post = c.post("/login", data={"student_name": "Muskan"}, follow_redirects=True)
+    assert r_post.status_code == 200
+    assert b"Hi Muskan" in r_post.data
