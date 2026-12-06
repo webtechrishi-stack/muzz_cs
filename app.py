@@ -1,13 +1,17 @@
+from collections import defaultdict
 import json
 import os
 import random
 from datetime import date
 import logging
-from flask import Flask, Response, jsonify, redirect, render_template, request, session, url_for
-from config import SUBJECTS, EXAM_SESSIONS_ORDER
+import time
+from flask import Flask, Response, jsonify, redirect, render_template, request, session, stream_with_context, url_for
+from config import SUBJECTS, EXAM_SESSIONS_ORDER, CHAT_MODES
 from core.db import init_db, get_corpus_stats, db_session
 from core.rag import search_questions, search_knowledge, get_rag_context, get_chunk_by_id
 from core.predictor import analyze_subject_trends
+from core.chat_engine import stream_chat_reply, MAX_MESSAGE_CHARS
+from core.citation_check import extract_citations, verify_citations
 from core.study_tools import (
     get_weak_topics_summary,
     generate_last_week_plan,
@@ -529,6 +533,253 @@ def api_draft_pyq_answer(q_id):
 @app.route("/api/health")
 def api_health():
     return jsonify({"status": "ok", "stats": get_corpus_stats(), "has_api_key": bool(get_api_key())})
+
+
+# ---------------- Ask CS Mentor Chat APIs (Phase 2) ----------------
+
+_CHAT_RATE_BUCKETS: dict[str, list[float]] = defaultdict(list)
+CHAT_RATE_LIMIT = 20
+CHAT_RATE_WINDOW = 60.0
+
+
+def _check_rate_limit(key: str) -> bool:
+    now = time.time()
+    bucket = [t for t in _CHAT_RATE_BUCKETS[key] if now - t < CHAT_RATE_WINDOW]
+    _CHAT_RATE_BUCKETS[key] = bucket
+    if len(bucket) >= CHAT_RATE_LIMIT:
+        return False
+    bucket.append(now)
+    return True
+
+
+def _auto_title(msg: str) -> str:
+    clean = " ".join((msg or "New Chat").split())
+    return (clean[:57] + "...") if len(clean) > 60 else clean
+
+
+@app.route("/api/chat/sessions", methods=["GET"])
+def api_chat_sessions_list():
+    with db_session() as conn:
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, title, subject_code, mode, topic_tag, created_at, updated_at FROM chat_sessions ORDER BY updated_at DESC, id DESC"
+            ).fetchall()
+        ]
+    return jsonify({"sessions": rows})
+
+
+@app.route("/api/chat/sessions/<int:session_id>", methods=["GET", "DELETE", "PATCH"])
+def api_chat_session_detail(session_id):
+    if request.method == "DELETE":
+        with db_session() as conn:
+            conn.execute("DELETE FROM chat_messages WHERE session_id = ?", (session_id,))
+            cur = conn.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
+            if cur.rowcount == 0:
+                return jsonify({"error": "Session not found"}), 404
+        return jsonify({"ok": True})
+
+    if request.method == "PATCH":
+        data = request.get_json(force=True) or {}
+        title = (data.get("title") or "").strip()[:100]
+        if not title:
+            return jsonify({"error": "Title cannot be empty"}), 400
+        with db_session() as conn:
+            cur = conn.execute(
+                "UPDATE chat_sessions SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (title, session_id),
+            )
+            if cur.rowcount == 0:
+                return jsonify({"error": "Session not found"}), 404
+        return jsonify({"ok": True, "title": title})
+
+    with db_session() as conn:
+        sess = conn.execute("SELECT * FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
+        if not sess:
+            return jsonify({"error": "Session not found"}), 404
+        msgs = []
+        for r in conn.execute("SELECT * FROM chat_messages WHERE session_id = ? ORDER BY id ASC", (session_id,)).fetchall():
+            d = dict(r)
+            try:
+                d["sources"] = json.loads(d.get("sources_json") or "[]")
+            except Exception:
+                d["sources"] = []
+            try:
+                d["citations"] = json.loads(d.get("citations_json") or "{}")
+            except Exception:
+                d["citations"] = {}
+            msgs.append(d)
+    return jsonify({"session": dict(sess), "messages": msgs})
+
+
+@app.route("/api/chat/message", methods=["POST"])
+def api_chat_message():
+    rate_key = request.remote_addr or "local"
+    if not _check_rate_limit(rate_key):
+        return jsonify({"error": "Rate limit exceeded (max 20 messages/minute). Please pause briefly."}), 429
+
+    data = request.get_json(force=True) or {}
+    raw_msg = (data.get("message") or "").strip()
+    if not raw_msg:
+        return jsonify({"error": "Message cannot be empty."}), 400
+    if len(raw_msg) > MAX_MESSAGE_CHARS:
+        return jsonify({"error": f"Message too long (max {MAX_MESSAGE_CHARS} characters)."}), 400
+
+    subject_code = data.get("subject_code") or None
+    if subject_code and subject_code not in SUBJECTS:
+        return jsonify({"error": f"Invalid subject_code: {subject_code}"}), 400
+
+    mode = data.get("mode") or "Explain"
+    if mode not in CHAT_MODES:
+        mode = "Explain"
+
+    session_id = data.get("session_id")
+    attached_context = data.get("attached_context")
+    regenerate = bool(data.get("regenerate", False))
+    want_stream = data.get("stream", True)
+
+    with db_session() as conn:
+        if session_id:
+            existing = conn.execute("SELECT id FROM chat_sessions WHERE id = ?", (int(session_id),)).fetchone()
+            if not existing:
+                return jsonify({"error": "Chat session not found."}), 404
+            session_id = existing["id"]
+        else:
+            cur = conn.execute(
+                "INSERT INTO chat_sessions (title, subject_code, mode) VALUES (?, ?, ?)",
+                (_auto_title(raw_msg), subject_code, mode),
+            )
+            session_id = cur.lastrowid
+
+        if not regenerate:
+            conn.execute(
+                "INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'user', ?)",
+                (session_id, raw_msg),
+            )
+        conn.execute(
+            "UPDATE chat_sessions SET subject_code = COALESCE(?, subject_code), mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (subject_code, mode, session_id),
+        )
+
+    def _save_assistant_reply(content: str, sources: list, cit_report: dict) -> int:
+        with db_session() as conn:
+            cur = conn.execute(
+                """INSERT INTO chat_messages (session_id, role, content, sources_json, citations_json)
+                   VALUES (?, 'assistant', ?, ?, ?)""",
+                (session_id, content, json.dumps(sources), json.dumps(cit_report)),
+            )
+            conn.execute("UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (session_id,))
+            return cur.lastrowid
+
+    if not want_stream:
+        final_ev = {}
+        for ev in stream_chat_reply(session_id, raw_msg, subject_code, mode, attached_context, regenerate):
+            if ev["type"] == "done":
+                final_ev = ev
+        msg_id = _save_assistant_reply(
+            final_ev.get("content", ""),
+            final_ev.get("sources", []),
+            final_ev.get("citation_report", {}),
+        )
+        return jsonify({
+            "session_id": session_id,
+            "message_id": msg_id,
+            "content": final_ev.get("content", ""),
+            "sources": final_ev.get("sources", []),
+            "citation_report": final_ev.get("citation_report", {}),
+        })
+
+    def _sse_gen():
+        yield f"data: {json.dumps({'type': 'session', 'session_id': session_id})}\n\n"
+        for ev in stream_chat_reply(session_id, raw_msg, subject_code, mode, attached_context, regenerate):
+            if ev["type"] == "done":
+                msg_id = _save_assistant_reply(
+                    ev.get("content", ""),
+                    ev.get("sources", []),
+                    ev.get("citation_report", {}),
+                )
+                ev["message_id"] = msg_id
+                ev["session_id"] = session_id
+            yield f"data: {json.dumps(ev)}\n\n"
+
+    return Response(stream_with_context(_sse_gen()), mimetype="text/event-stream")
+
+
+@app.route("/api/chat/feedback", methods=["POST"])
+def api_chat_feedback():
+    data = request.get_json(force=True) or {}
+    msg_id = data.get("message_id")
+    fb = data.get("feedback")
+    reason = (data.get("reason") or "").strip()[:300]
+    if not msg_id or fb not in ("up", "down"):
+        return jsonify({"error": "Invalid message_id or feedback ('up'|'down')"}), 400
+    with db_session() as conn:
+        cur = conn.execute(
+            "UPDATE chat_messages SET feedback = ?, feedback_reason = ? WHERE id = ?",
+            (fb, reason, int(msg_id)),
+        )
+        if cur.rowcount == 0:
+            return jsonify({"error": "Message not found"}), 404
+    return jsonify({"ok": True})
+
+
+@app.route("/api/chat/message/<int:message_id>/bookmark", methods=["POST"])
+def api_chat_bookmark(message_id):
+    with db_session() as conn:
+        msg = conn.execute("SELECT * FROM chat_messages WHERE id = ?", (message_id,)).fetchone()
+        if not msg:
+            return jsonify({"error": "Message not found"}), 404
+        sess = conn.execute("SELECT * FROM chat_sessions WHERE id = ?", (msg["session_id"],)).fetchone()
+        prev_q = conn.execute(
+            "SELECT content FROM chat_messages WHERE session_id = ? AND id < ? AND role = 'user' ORDER BY id DESC LIMIT 1",
+            (msg["session_id"], message_id),
+        ).fetchone()
+
+        sc = (sess["subject_code"] if sess and sess["subject_code"] else "531")
+        q_text = prev_q["content"] if prev_q else (sess["title"] if sess else "CS Mentor Doubt")
+        cur = conn.execute(
+            """INSERT INTO bookmarks (subject_code, title, source_tag, question_text, answer_text)
+               VALUES (?, ?, ?, ?, ?)""",
+            (sc, _auto_title(q_text), "Ask CS Mentor", q_text, msg["content"]),
+        )
+        bid = cur.lastrowid
+    return jsonify({"ok": True, "bookmark_id": bid})
+
+
+@app.route("/api/chat/message/<int:message_id>/flashcards", methods=["POST"])
+def api_chat_flashcards(message_id):
+    with db_session() as conn:
+        msg = conn.execute("SELECT * FROM chat_messages WHERE id = ?", (message_id,)).fetchone()
+        if not msg:
+            return jsonify({"error": "Message not found"}), 404
+        sess = conn.execute("SELECT * FROM chat_sessions WHERE id = ?", (msg["session_id"],)).fetchone()
+        sc = (sess["subject_code"] if sess and sess["subject_code"] else "531")
+        sources = json.loads(msg["sources_json"] or "[]")
+        src_tag = (
+            f"{sources[0].get('source_file', '')} p.{sources[0].get('page_num', '')}".strip()
+            if sources else "Ask CS Mentor"
+        )
+
+        # Build concise flashcards from citations / key paragraphs in the reply
+        content = msg["content"] or ""
+        cits = extract_citations(content)
+        ver = verify_citations(content, content)
+        cit_status = "UNVERIFIED" if ver["summary"]["unverified"] > 0 else ("VERIFIED" if sources else "IN_CORPUS")
+        today_iso = date.today().isoformat()
+
+        paras = [p.strip() for p in content.split("\n\n") if len(p.strip()) > 40][:3]
+        created_ids = []
+        for idx, p in enumerate(paras):
+            cit_hint = cits[idx]["raw"] if idx < len(cits) else f"Point {idx + 1}"
+            front = f"[{SUBJECTS.get(sc, {}).get('short', sc)} Mentor] Explain {cit_hint}: {(sess['title'] if sess else 'Concept')[:80]}"
+            cur = conn.execute(
+                """INSERT INTO flashcards (subject_code, front, back, source_tag, citation_status, next_review_date)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (sc, front, p[:500], src_tag, cit_status, today_iso),
+            )
+            created_ids.append(cur.lastrowid)
+
+    return jsonify({"ok": True, "count": len(created_ids), "flashcard_ids": created_ids})
 
 
 if __name__ == "__main__":
