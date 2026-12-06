@@ -19,6 +19,13 @@ A simple guide to using **CS Prof. AI** to score higher in the **ICSI CS Profess
 
 ## 2. What Each Tab Does (In Simple Words)
 
+### 💬 Ask CS Mentor (`/chat`)
+* Your personal **24/7 ICSI Faculty & Examiner** chat assistant.
+* **Choose a Mode:** `Explain`, `Case Study`, `Drafting`, `Quick Revision`, `Amendments`, `Exam Strategy`, or `Review My Answer` (which grades your answer using the point-by-point rubric right inside the chat!).
+* **Slash Commands:** Type `/explain`, `/case`, `/draft`, `/section`, `/form`, `/amend`, `/plan`, `/quiz`, or `/compare` for instant structured help.
+* **Ask Mentor Anywhere:** Click **Ask Mentor** on any PYQ, Amendment, Practice question, or Predicted topic to open `/chat` with that item pre-attached.
+* **Action Buttons:** Under every reply, click **Sources** (to read the original ICSI page), **Bookmark**, **Make Flashcards**, **Regenerate**, or 👍/👎.
+
 ### 🏠 Dashboard (`/`)
 * Shows all **Group 1** (`531, 532, 533` + Elective 1) and **Group 2** (`535, 536` + Elective 2) papers.
 * Gives **CA → CS Tips** for each paper (what you already know from CA vs. what is unique to ICSI, like *Secretarial Standards* and *Drafting*).

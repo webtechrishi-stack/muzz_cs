@@ -60,7 +60,7 @@ def classify_intent(message: str, mode: str = "Explain") -> str:
     if any(k in low for k in ["study plan", "revision plan", "schedule", "days left", "timetable", "last week"]):
         return "study_planning"
 
-    if "strategy" in m_low or any(k in low for k in ["exam strategy", "time management", "how to attempt", "how many marks", "selection of question", "stressed", "anxious"]):
+    if "strategy" in m_low or any(k in low for k in ["exam strategy", "time management", "manage time", "3 hours", "pacing", "checklist", "how to attempt", "how many marks", "selection of question", "stressed", "anxious"]):
         return "exam_strategy"
 
     if "amend" in m_low or any(k in low for k in ["amendment", "supplement", "may 2026", "december 2026 update", "what changed", "recent change"]):
@@ -450,7 +450,9 @@ def stream_chat_reply(
 
     prompt = build_mentor_prompt(user_message, subject_code, mode, intent, retrieved, student_ctx, history)
     temperature = 0.25 if intent in INTENT_LEGAL else 0.45
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    if model == "gemini-2.5-flash":
+        model = "gemini-3.5-flash-lite"
     cache_key = hashlib.sha256(f"chat|{model}|{prompt}".encode("utf-8")).hexdigest()
 
     full_reply = ""

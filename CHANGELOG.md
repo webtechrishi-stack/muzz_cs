@@ -35,3 +35,9 @@
 - Added `ai_cache` table, `45s` timeout, and exponential backoff for `429`/`5xx` in `core/ai_engine.py`.
 - Added `DOMPurify` XSS sanitization in `static/js/app.js`, persistent footer disclaimer in `templates/base.html`, `/health` alias, logging, and daily auto-backups (last 7 kept) in `core/db.py`.
 - Added `tests/test_core_upgrade.py`, updated `README.md`, and verified full `pytest` suite.
+
+## Ask CS Mentor Chatbot (`feature-chatbot`)
+- **Phases 1 & 2:** Added `chat_sessions`, `chat_messages`, `core/chat_engine.py` (10-intent classifier, follow-up query rewriting, prioritized RAG, streaming Gemini, citation verifier), and `/api/chat/*` SSE + CRUD + rate-limiting APIs.
+- **Phase 3:** Built `/chat` UI (`templates/chat.html`, `static/js/chat.js`) with mode chips, styled callout cards, slash commands, "Review My Answer" rubric integration, and "Ask Mentor" buttons across PYQs, Practice, Amendments, and Predictor.
+- **Phase 4:** Added `/api/chat/greeting` card, Doubt Log on `/study-hub`, curated `exam_strategy_docs` DB table, and stress/cheating guardrails.
+- **Phase 5:** Added `scripts/eval_chat.py` (`CHAT_EVAL.md`), `tests/test_chatbot.py`, updated `README.md`, `USER_MANUAL.md`, and `CHANGELOG.md`.

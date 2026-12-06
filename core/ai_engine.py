@@ -61,7 +61,9 @@ def _call_gemini(
     if not api_key:
         return False, "GEMINI_API_KEY is not configured."
 
-    model = model_override or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = model_override or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    if model == "gemini-2.5-flash":
+        model = "gemini-3.5-flash-lite"
     cache_key = hashlib.sha256(f"{model}|{prompt}".encode("utf-8")).hexdigest()
 
     if not bypass_cache:
