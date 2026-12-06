@@ -44,6 +44,7 @@
                 Print / Save PDF
             </button>
         </div>
+        <div id="mockCitations"></div>
         <div id="mockQuestionsList" class="space-y-4"></div>
     </div>
 </div>
@@ -92,6 +93,7 @@ async function generateMock() {
         document.getElementById('mockPaperContainer').classList.remove('hidden');
         document.getElementById('mockTitle').textContent = data.paper_title || 'Mock Question Paper';
         document.getElementById('mockMeta').textContent = `Time Allowed: ${data.time_allowed || '3 Hours'} • Maximum Marks: ${data.total_marks || 100}`;
+        document.getElementById('mockCitations').innerHTML = renderCitationBadges(data.citation_report);
 
         const list = document.getElementById('mockQuestionsList');
         list.innerHTML = (data.questions || []).map(q => `

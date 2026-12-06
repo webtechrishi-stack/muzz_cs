@@ -2,6 +2,7 @@ import json
 import os
 from google import genai
 from config import SUBJECTS, ENV_PATH
+from core.citation_check import verify_citations
 
 
 def get_api_key() -> str:
@@ -98,6 +99,7 @@ Return your response in valid JSON with these exact keys:
 Return ONLY raw JSON without markdown fences."""
 
     ok, text = _call_gemini(prompt, temperature=0.45)
+    ctx_text = rag_context.get("context_text", "")
     if ok:
         cleaned = text.strip()
         if cleaned.startswith("```"):
@@ -107,9 +109,8 @@ Return ONLY raw JSON without markdown fences."""
         try:
             data = json.loads(cleaned.strip())
             data["ai_powered"] = True
-            return data
         except Exception:
-            return {
+            data = {
                 "ai_powered": True,
                 "title": f"{subj.get('short', '')} Practice — {topic}",
                 "marks": 10,
@@ -118,13 +119,16 @@ Return ONLY raw JSON without markdown fences."""
                 "model_answer": "See generated response above.",
                 "examiner_tips": subj.get("ca_focus_tip", ""),
             }
+        combined_out = f"{data.get('question_body', '')}\n{data.get('model_answer', '')}\n{data.get('examiner_tips', '')}"
+        data["citation_report"] = verify_citations(combined_out, ctx_text)
+        return data
 
     # Offline / No-API-Key fallback grounded in retrieved PYQs & Amendments
     pyqs = rag_context.get("pyqs", [])
     amends = rag_context.get("amendments", [])
     sample_q = pyqs[0]["question_text"] if pyqs else f"Examine the legal provisions and compliance requirements relating to {topic} under {subj_name} (incorporating updates up to May 2026 for December 2026 attempt)."
     sample_a = pyqs[0].get("answer_text") or (amends[0]["content"] if amends else "Configure your Gemini API Key in Settings to generate full custom AI questions and ICSI Guideline Answers.")
-    return {
+    out = {
         "ai_powered": False,
         "error": text,
         "title": f"[Offline PYQ/Reference Mode] {topic}",
@@ -134,6 +138,8 @@ Return ONLY raw JSON without markdown fences."""
         "model_answer": sample_a[:3500],
         "examiner_tips": f"{subj.get('ca_focus_tip', '')} (Note: Add your Gemini API key in Settings to unlock live custom AI question generation.)",
     }
+    out["citation_report"] = verify_citations(f"{sample_q}\n{sample_a[:3500]}", ctx_text)
+    return out
 
 
 def evaluate_student_answer(
@@ -167,6 +173,7 @@ Return valid JSON ONLY:
 }}"""
 
     ok, text = _call_gemini(prompt, temperature=0.3)
+    ref_ctx = f"{question_text}\n{model_answer}"
     if ok:
         cleaned = text.strip()
         if cleaned.startswith("```"):
@@ -174,9 +181,11 @@ Return valid JSON ONLY:
         try:
             data = json.loads(cleaned.strip())
             data["ai_powered"] = True
-            return data
         except Exception:
-            return {"ai_powered": True, "score_estimate": "Evaluated", "verdict": "Review", "raw_feedback": text}
+            data = {"ai_powered": True, "score_estimate": "Evaluated", "verdict": "Review", "raw_feedback": text}
+        combined_fb = json.dumps(data)
+        data["citation_report"] = verify_citations(combined_fb, ref_ctx)
+        return data
 
     return {
         "ai_powered": False,
@@ -186,6 +195,7 @@ Return valid JSON ONLY:
         "missing_points": [f"Configure GEMINI_API_KEY in Settings to get line-by-line ICSI examiner grading. ({text})"],
         "ca_to_cs_tip": subj.get("ca_focus_tip", ""),
         "improved_conclusion": "Compare your response against the Model Guideline Answer shown above.",
+        "citation_report": {"citations": [], "summary": {"verified": 0, "in_corpus": 0, "unverified": 0, "total": 0}},
     }
 
 
@@ -232,6 +242,7 @@ Return valid JSON ONLY:
 }}"""
 
     ok, text = _call_gemini(prompt, temperature=0.35)
+    ctx_text = rag_context.get("context_text", "")
     if ok:
         cleaned = text.strip()
         if cleaned.startswith("```"):
@@ -239,9 +250,10 @@ Return valid JSON ONLY:
         try:
             data = json.loads(cleaned.strip())
             data["ai_powered"] = True
-            return data
         except Exception:
-            return {"ai_powered": True, "exam_strategy_summary": text, "predicted_questions": []}
+            data = {"ai_powered": True, "exam_strategy_summary": text, "predicted_questions": []}
+        data["citation_report"] = verify_citations(json.dumps(data), ctx_text)
+        return data
 
     # Statistical fallback without API key
     fallback_qs = []
@@ -285,10 +297,15 @@ Format cleanly in Markdown with bullet points and bold section numbers."""
 
     ok, text = _call_gemini(prompt, temperature=0.3)
     if ok:
-        return {"ai_powered": True, "summary": text}
+        return {
+            "ai_powered": True,
+            "summary": text,
+            "citation_report": verify_citations(text, joined),
+        }
     return {
         "ai_powered": False,
         "summary": "Gemini API key not configured. Showing raw indexed amendment excerpts below.",
+        "citation_report": {"citations": [], "summary": {"verified": 0, "in_corpus": 0, "unverified": 0, "total": 0}},
     }
 
 
@@ -326,6 +343,7 @@ Format as valid JSON ONLY:
 Include 6 questions totaling 100 marks (e.g., 20+15+15+20+15+15 or 20+16+16+16+16+16)."""
 
     ok, text = _call_gemini(prompt, temperature=0.4)
+    ctx_text = rag_context.get("context_text", "")
     if ok:
         cleaned = text.strip()
         if cleaned.startswith("```"):
@@ -333,6 +351,7 @@ Include 6 questions totaling 100 marks (e.g., 20+15+15+20+15+15 or 20+16+16+16+1
         try:
             data = json.loads(cleaned.strip())
             data["ai_powered"] = True
+            data["citation_report"] = verify_citations(json.dumps(data), ctx_text)
             return data
         except Exception:
             pass

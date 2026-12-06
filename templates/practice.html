@@ -74,6 +74,7 @@
                 </div>
             </div>
             <div id="qBody" class="markdown-body text-slate-200 bg-slate-900/70 p-4 rounded-xl border border-slate-800"></div>
+            <div id="qCitations"></div>
 
             <!-- Student Answer Pad -->
             <div class="space-y-3 pt-2">
@@ -160,6 +161,7 @@ async function generateQuestion() {
         document.getElementById('qMarks').textContent = (data.marks || 10) + ' Marks';
         document.getElementById('qTypeBadge').textContent = data.question_type || '';
         document.getElementById('qBody').innerHTML = renderMarkdown(data.question_body || '');
+        document.getElementById('qCitations').innerHTML = renderCitationBadges(data.citation_report);
         document.getElementById('qModelAnswer').innerHTML = renderMarkdown(data.model_answer || '');
         document.getElementById('qTips').textContent = data.examiner_tips || '';
         const bmBtn = document.getElementById('btnBookmarkPractice');
@@ -236,6 +238,7 @@ async function evaluateAnswer() {
                 </div>
             </div>
             <div class="text-xs text-amber-300"><strong>CA → CS Tip:</strong> ${fb.ca_to_cs_tip || ''}</div>
+            ${renderCitationBadges(fb.citation_report)}
         `;
     } finally {
         btn.disabled = false;

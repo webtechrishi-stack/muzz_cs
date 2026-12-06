@@ -29,6 +29,7 @@
     <div id="amendSummaryBox" class="hidden glass-card rounded-xl p-5 border-amber-500/40 space-y-2">
         <h4 class="text-sm font-semibold text-amber-400">AI Amendment Revision Brief</h4>
         <div id="amendSummaryContent" class="markdown-body text-slate-200 text-xs"></div>
+        <div id="amendCitations"></div>
     </div>
 
     <div class="space-y-3">
@@ -64,6 +65,7 @@ async function summarizeAmendments() {
         const data = await res.json();
         document.getElementById('amendSummaryBox').classList.remove('hidden');
         document.getElementById('amendSummaryContent').innerHTML = renderMarkdown(data.summary || '');
+        document.getElementById('amendCitations').innerHTML = renderCitationBadges(data.citation_report);
     } finally {
         btn.disabled = false;
         btn.innerHTML = '<i data-lucide="sparkles" class="w-4 h-4"></i> AI Revision Summary';

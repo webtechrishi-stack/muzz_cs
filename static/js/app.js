@@ -33,6 +33,39 @@ function renderMarkdown(mdText) {
     return mdText.replace(/\n/g, '<br>');
 }
 
+// Render Citation Verification Badges (VERIFIED=green, IN_CORPUS=amber, UNVERIFIED=red)
+function renderCitationBadges(report) {
+    if (!report || !report.citations || !report.citations.length) {
+        return '';
+    }
+    const s = report.summary || {};
+    const warn = s.unverified > 0
+        ? `<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-rose-500/20 text-rose-400 border border-rose-500/40">AI-generated, ${s.unverified} unverified citation(s)</span>`
+        : `<span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">All ${s.total} citations grounded</span>`;
+
+    const chips = report.citations.map(c => {
+        let cls = 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+        let tip = 'Verified in retrieved ICSI context';
+        if (c.status === 'IN_CORPUS') {
+            cls = 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+            tip = 'Found elsewhere in your ICSI corpus';
+        } else if (c.status === 'UNVERIFIED') {
+            cls = 'bg-rose-500/15 text-rose-400 border-rose-500/40';
+            tip = 'Not found in your ICSI material - verify before memorising';
+        }
+        const safeRaw = String(c.raw || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        return `<span title="${tip}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono border cursor-help ${cls}">${safeRaw} <span class="opacity-70 text-[9px]">${c.status}</span></span>`;
+    }).join(' ');
+
+    return `<div class="mt-2 p-2.5 rounded-lg surface-muted space-y-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+            <span class="font-semibold">Citation Check (hover for status)</span>
+            ${warn}
+        </div>
+        <div class="flex flex-wrap gap-1.5">${chips}</div>
+    </div>`;
+}
+
 // Bookmark helper
 async function bookmarkItem(subjectCode, title, sourceTag, questionText, answerText, btnEl) {
     try {
