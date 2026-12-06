@@ -209,6 +209,24 @@ def api_predictor_trends(subject_code):
     return jsonify(analyze_subject_trends(subject_code))
 
 
+@app.route("/api/syllabus/toggle", methods=["POST"])
+def api_syllabus_toggle():
+    data = request.get_json(force=True)
+    subject_code = data.get("subject_code", "531")
+    topic = data.get("topic", "").strip()
+    completed = 1 if data.get("completed") else 0
+    if not topic:
+        return jsonify({"error": "Missing topic"}), 400
+    with db_session() as conn:
+        conn.execute(
+            """INSERT INTO syllabus_progress (subject_code, topic, completed, updated_at)
+               VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+               ON CONFLICT(subject_code, topic) DO UPDATE SET completed=excluded.completed, updated_at=CURRENT_TIMESTAMP""",
+            (subject_code, topic, completed),
+        )
+    return jsonify({"ok": True, "completed": bool(completed)})
+
+
 @app.route("/api/predictor/ai-predict", methods=["POST"])
 def api_predictor_ai_predict():
     data = request.get_json(force=True)

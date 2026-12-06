@@ -1,16 +1,10 @@
 import json
 from collections import defaultdict
-from config import SUBJECTS, EXAM_SESSIONS_ORDER
+from config import SUBJECTS, EXAM_SESSIONS_ORDER, PREDICTOR_WEIGHTS
 from core.db import db_session
 from core.rag import search_knowledge
 
-SESSION_WEIGHTS = {
-    "June 2024": 0.65,
-    "December 2024": 0.85,
-    "June 2025": 1.05,
-    "December 2025": 1.25,
-    "June 2026": 1.45,
-}
+SESSION_WEIGHTS = PREDICTOR_WEIGHTS["session_weights"]
 
 
 def analyze_subject_trends(subject_code: str) -> dict:
@@ -32,7 +26,12 @@ def analyze_subject_trends(subject_code: str) -> dict:
             "SELECT topic, score_estimate FROM practice_history WHERE subject_code = ?",
             (subject_code,),
         ).fetchall()
+        completed_rows = conn.execute(
+            "SELECT topic FROM syllabus_progress WHERE subject_code = ? AND completed = 1",
+            (subject_code,),
+        ).fetchall()
 
+    completed_set = {r["topic"] for r in completed_rows}
     questions = [dict(r) for r in rows]
 
     # Map practiced topics & average score ratio (0.0 to 1.0)
@@ -67,6 +66,7 @@ def analyze_subject_trends(subject_code: str) -> dict:
         topic_stats[topic] = {
             "topic": topic,
             "appearances": 0,
+            "total_marks": 0,
             "sessions": [],
             "weighted_score": 0.0,
             "in_june_2026": False,
@@ -83,12 +83,14 @@ def analyze_subject_trends(subject_code: str) -> dict:
             q_topics = []
         sess = q.get("session") or ""
         w = SESSION_WEIGHTS.get(sess, 1.0)
-        marks_factor = min(2.0, max(0.8, (q.get("marks") or 5) / 10.0))
+        marks_val = q.get("marks") or 5
+        marks_factor = min(2.0, max(0.8, marks_val / 10.0)) if PREDICTOR_WEIGHTS.get("use_marks_weight", True) else 1.0
         qt = q.get("question_type") or "Analytical / Compliance"
         for t in q_topics:
             if t in topic_stats:
                 ts = topic_stats[t]
                 ts["appearances"] += 1
+                ts["total_marks"] += marks_val
                 if sess not in ts["sessions"]:
                     ts["sessions"].append(sess)
                 ts["weighted_score"] += w * marks_factor
@@ -97,17 +99,18 @@ def analyze_subject_trends(subject_code: str) -> dict:
                     ts["in_june_2026"] = True
 
     # Cross-reference Dec 2026 Amendment Supplements
+    amend_boost = float(PREDICTOR_WEIGHTS.get("amendment_boost", 1.85))
+    rot_bonus = float(PREDICTOR_WEIGHTS.get("rotation_gap_bonus", 0.0))
     for topic, ts in topic_stats.items():
         if amendment_count > 0:
             hits = search_knowledge(topic, subject_code=subject_code, doc_type="amendment", limit=3)
             if hits:
                 ts["in_amendment"] = True
                 ts["amendment_hits"] = len(hits)
-                ts["weighted_score"] += 1.85  # Strong ICSI amendment signal
+                ts["weighted_score"] += amend_boost
 
-        # Due-cycle bonus: appeared in 2024/2025 but skipped in June 2026
-        if ts["appearances"] >= 1 and not ts["in_june_2026"]:
-            ts["weighted_score"] += 0.9
+        if rot_bonus > 0 and ts["appearances"] >= 1 and not ts["in_june_2026"]:
+            ts["weighted_score"] += rot_bonus
 
         if ts["type_votes"]:
             ts["dominant_type"] = max(ts["type_votes"].items(), key=lambda x: x[1])[0]
@@ -120,24 +123,22 @@ def analyze_subject_trends(subject_code: str) -> dict:
         prob = int(round(42 + norm * 54))
         prob = max(35, min(96, prob))
 
-        if prob >= 80:
-            tier = "Must-Prepare"
-        elif prob >= 64:
-            tier = "High Probability"
+        if ts["in_amendment"]:
+            tier = "Amendment-driven"
+        elif ts["appearances"] >= 3:
+            tier = "Evergreen"
         else:
-            tier = "Moderate"
+            tier = "Cyclical / Other"
 
         reasons = []
         if ts["in_amendment"]:
             reasons.append("Updated in Dec 2026 Amendment Supplement")
         if ts["appearances"] >= 3:
-            reasons.append(f"Core pillar (asked in {ts['appearances']} past papers)")
-        elif ts["appearances"] >= 1 and not ts["in_june_2026"]:
-            reasons.append("Due for rotation (skipped in June 2026)")
-        elif ts["in_june_2026"]:
-            reasons.append("Recently tested in June 2026")
+            reasons.append(f"Evergreen pillar ({ts['appearances']} past hits, {ts['total_marks']}m)")
+        elif ts["appearances"] >= 1:
+            reasons.append(f"Appeared in {ts['appearances']} cycle(s), {ts['total_marks']}m")
         if not reasons:
-            reasons.append("Syllabus core topic")
+            reasons.append("Syllabus topic (untouched in parsed PYQs — do not skip)")
 
         # Compute Study ROI based on practice_history
         scores_list = practiced_topics.get(ts["topic"].lower(), [])
@@ -154,12 +155,14 @@ def analyze_subject_trends(subject_code: str) -> dict:
             "probability": prob,
             "tier": tier,
             "appearances": ts["appearances"],
+            "total_marks": ts["total_marks"],
             "sessions": ts["sessions"],
             "in_amendment": ts["in_amendment"],
             "dominant_type": ts["dominant_type"],
             "rationale": " • ".join(reasons),
             "roi_label": roi_label,
             "practice_status": practice_status,
+            "completed": ts["topic"] in completed_set,
         })
 
     predictions.sort(key=lambda x: x["probability"], reverse=True)

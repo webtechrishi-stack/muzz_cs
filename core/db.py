@@ -138,6 +138,15 @@ def init_db():
                 rubric_json TEXT NOT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS syllabus_progress (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                subject_code TEXT NOT NULL,
+                topic TEXT NOT NULL,
+                completed INTEGER DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(subject_code, topic)
+            );
             """
         )
 

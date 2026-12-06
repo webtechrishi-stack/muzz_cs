@@ -320,3 +320,18 @@ SYNONYM_MAP = {
     "kmp": ["key managerial personnel", "section 203"],
 }
 
+# Predictor weights calibrated from scripts/backtest_predictor.py (BACKTEST.md)
+# rotation_gap_bonus is disabled (0.0) because it did not improve measured hit rate.
+PREDICTOR_WEIGHTS = {
+    "session_weights": {
+        "June 2024": 0.65,
+        "December 2024": 0.85,
+        "June 2025": 1.05,
+        "December 2025": 1.25,
+        "June 2026": 1.45,
+    },
+    "amendment_boost": 1.85,
+    "rotation_gap_bonus": 0.0,
+    "use_marks_weight": True,
+}
+

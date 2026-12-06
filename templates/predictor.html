@@ -67,26 +67,45 @@
         </div>
     </div>
 
-    <!-- Topic Probability Heatmap Table -->
+    <!-- Topic Probability Heatmap & Syllabus Coverage Tracker -->
     <div class="glass-card rounded-xl p-5 overflow-x-auto">
-        <h4 class="text-sm font-semibold text-white mb-4">Topic Probability &amp; Rotation Matrix — Dec 2026</h4>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+                <h4 class="text-sm font-semibold text-white">Topic Priority &amp; Syllabus Coverage Tracker</h4>
+                <p class="text-[11px] text-slate-400">Shows historical stats behind each priority score. Tick off topics as you complete revision.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                Revision priority, not a guarantee
+            </span>
+        </div>
         <table class="w-full text-left text-xs">
             <thead class="text-slate-400 border-b border-slate-800">
                 <tr>
+                    <th class="pb-3 pr-3">Done</th>
                     <th class="pb-3 pr-4">Topic</th>
-                    <th class="pb-3 pr-4">Dec '26 Prob.</th>
-                    <th class="pb-3 pr-4">Priority</th>
+                    <th class="pb-3 pr-4">Priority Score</th>
+                    <th class="pb-3 pr-4">Category</th>
                     <th class="pb-3 pr-4">Expected Format</th>
-                    <th class="pb-3 pr-4">Past Hits</th>
+                    <th class="pb-3 pr-4">Stats (Hits / Marks)</th>
                     <th class="pb-3 pr-4">Study ROI</th>
-                    <th class="pb-3 pr-4">Rationale</th>
+                    <th class="pb-3 pr-4">Evidence</th>
                     <th class="pb-3">Action</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-800/70">
                 {% for p in trends.predictions %}
                 <tr class="hover:bg-slate-900/50">
-                    <td class="py-3 pr-4 font-medium text-slate-200">{{ p.topic }}</td>
+                    <td class="py-3 pr-3">
+                        <input type="checkbox" {{ 'checked' if p.completed else '' }}
+                               onchange="toggleSyllabusTopic('{{ selected_subject }}', '{{ p.topic | e }}', this.checked)"
+                               class="w-4 h-4 rounded border-slate-600 text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                    </td>
+                    <td class="py-3 pr-4 font-medium text-slate-200">
+                        {{ p.topic }}
+                        {% if p.in_amendment %}
+                        <span class="ml-1 px-1.5 py-0.5 rounded text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30">Dec '26 Amend</span>
+                        {% endif %}
+                    </td>
                     <td class="py-3 pr-4">
                         <div class="flex items-center gap-2">
                             <div class="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden">
@@ -97,12 +116,15 @@
                         </div>
                     </td>
                     <td class="py-3 pr-4">
-                        <span class="px-2 py-0.5 rounded text-[11px] {{ 'bg-emerald-500/15 text-emerald-300' if p.tier == 'Must-Prepare' else ('bg-indigo-500/15 text-indigo-300' if p.tier == 'High Probability' else 'bg-slate-800 text-slate-400') }}">
+                        <span class="px-2 py-0.5 rounded text-[11px] {{ 'bg-amber-500/15 text-amber-300' if p.tier == 'Amendment-driven' else ('bg-emerald-500/15 text-emerald-300' if p.tier == 'Evergreen' else 'bg-slate-800 text-slate-400') }}">
                             {{ p.tier }}
                         </span>
                     </td>
                     <td class="py-3 pr-4 text-sky-300">{{ p.dominant_type }}</td>
-                    <td class="py-3 pr-4 font-mono text-slate-300">{{ p.appearances }}</td>
+                    <td class="py-3 pr-4 font-mono text-slate-300">
+                        {{ p.appearances }}x • {{ p.total_marks }}m
+                        <div class="text-[10px] text-slate-500">{{ p.sessions | join(', ') if p.sessions else 'Untouched in PYQs' }}</div>
+                    </td>
                     <td class="py-3 pr-4">
                         <span class="px-2 py-0.5 rounded text-[10px] font-medium {{ 'bg-rose-500/15 text-rose-400' if 'Revise Now' in p.roi_label or 'High ROI' in p.roi_label else ('bg-emerald-500/15 text-emerald-400' if p.roi_label == 'Strong' else 'bg-slate-800 text-slate-400') }}">
                             {{ p.roi_label }}
@@ -186,6 +208,14 @@ window.onThemeChanged = function() {
     sessionChart.options.scales.x.ticks.color = cols.tick;
     sessionChart.update();
 };
+
+async function toggleSyllabusTopic(subjectCode, topic, completed) {
+    await fetch('/api/syllabus/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject_code: subjectCode, topic, completed })
+    });
+}
 
 async function runAiPrediction() {
     const btn = document.getElementById('btnAiPredict');
