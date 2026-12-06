@@ -128,8 +128,23 @@ def init_db():
                 note TEXT DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS question_rubrics (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                question_hash TEXT UNIQUE NOT NULL,
+                subject_code TEXT NOT NULL,
+                question_type TEXT DEFAULT '',
+                total_marks REAL NOT NULL,
+                rubric_json TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
+
+        # Idempotent additive column migrations
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(practice_history)").fetchall()}
+        if "rubric_result_json" not in cols:
+            conn.execute("ALTER TABLE practice_history ADD COLUMN rubric_result_json TEXT DEFAULT '';")
 
 
 def clear_all_ingested_data():

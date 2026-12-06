@@ -3,6 +3,7 @@ import os
 from google import genai
 from config import SUBJECTS, ENV_PATH
 from core.citation_check import verify_citations
+from core.rubric import derive_or_load_rubric, grade_against_rubric
 
 
 def get_api_key() -> str:
@@ -147,56 +148,26 @@ def evaluate_student_answer(
     question_text: str,
     model_answer: str,
     user_answer: str,
+    question_type: str = "Case Study",
+    total_marks: float = 10.0,
 ) -> dict:
-    subj = SUBJECTS.get(subject_code, {})
-    prompt = f"""You are an ICSI CS Professional Examiner evaluating a CA student's answer for December 2026.
-Subject: {subj.get('name', subject_code)} ({subject_code})
-
-QUESTION:
-{question_text[:3000]}
-
-ICSI MODEL / GUIDELINE ANSWER:
-{model_answer[:4000]}
-
-STUDENT'S WRITTEN ANSWER:
-{user_answer[:4000]}
-
-Evaluate strictly according to ICSI Guideline Answer standards (statutory citations, section numbers, Secretarial Standards, structured legal reasoning, conclusion).
-Return valid JSON ONLY:
-{{
-  "score_estimate": "e.g. 7 / 10",
-  "verdict": "Strong / Good / Needs Statutory Depth / Incomplete",
-  "strengths": ["point 1", "point 2"],
-  "missing_points": ["missing section/case law/step 1", "missing point 2"],
-  "ca_to_cs_tip": "Specific advice on adapting from CA answer style to ICSI CS Professional expectations",
-  "improved_conclusion": "A crisp model concluding paragraph the student can emulate"
-}}"""
-
-    ok, text = _call_gemini(prompt, temperature=0.3)
-    ref_ctx = f"{question_text}\n{model_answer}"
-    if ok:
-        cleaned = text.strip()
-        if cleaned.startswith("```"):
-            cleaned = cleaned.split("\n", 1)[-1].rsplit("```", 1)[0]
-        try:
-            data = json.loads(cleaned.strip())
-            data["ai_powered"] = True
-        except Exception:
-            data = {"ai_powered": True, "score_estimate": "Evaluated", "verdict": "Review", "raw_feedback": text}
-        combined_fb = json.dumps(data)
-        data["citation_report"] = verify_citations(combined_fb, ref_ctx)
-        return data
-
-    return {
-        "ai_powered": False,
-        "score_estimate": "API Key Needed",
-        "verdict": "Offline Mode",
-        "strengths": ["Your answer has been saved locally."],
-        "missing_points": [f"Configure GEMINI_API_KEY in Settings to get line-by-line ICSI examiner grading. ({text})"],
-        "ca_to_cs_tip": subj.get("ca_focus_tip", ""),
-        "improved_conclusion": "Compare your response against the Model Guideline Answer shown above.",
-        "citation_report": {"citations": [], "summary": {"verified": 0, "in_corpus": 0, "unverified": 0, "total": 0}},
-    }
+    rubric = derive_or_load_rubric(
+        subject_code=subject_code,
+        question_text=question_text,
+        model_answer=model_answer,
+        total_marks=total_marks,
+        question_type=question_type,
+        llm_caller=_call_gemini,
+    )
+    return grade_against_rubric(
+        subject_code=subject_code,
+        question_text=question_text,
+        model_answer=model_answer,
+        user_answer=user_answer,
+        rubric=rubric,
+        question_type=question_type,
+        llm_caller=_call_gemini,
+    )
 
 
 def predict_dec2026_questions(subject_code: str, trend_data: dict, rag_context: dict) -> dict:

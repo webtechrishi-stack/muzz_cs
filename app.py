@@ -1,3 +1,4 @@
+import json
 import os
 from flask import Flask, jsonify, render_template, request
 from config import SUBJECTS, EXAM_SESSIONS_ORDER
@@ -16,6 +17,7 @@ from core.ai_engine import (
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "cs-dec-2026-secret-key")
+init_db()
 
 
 @app.context_processor
@@ -169,7 +171,8 @@ def api_practice_evaluate():
     data = request.get_json(force=True)
     subject_code = data.get("subject_code", "531")
     topic = data.get("topic", "")
-    question_type = data.get("question_type", "")
+    question_type = data.get("question_type", "Case Study")
+    total_marks = float(data.get("marks") or 10.0)
     question_text = data.get("question_text", "")
     model_answer = data.get("model_answer", "")
     user_answer = data.get("user_answer", "").strip()
@@ -177,13 +180,20 @@ def api_practice_evaluate():
     if not user_answer:
         return jsonify({"error": "Please write an answer before submitting for evaluation."}), 400
 
-    feedback = evaluate_student_answer(subject_code, question_text, model_answer, user_answer)
+    feedback = evaluate_student_answer(
+        subject_code=subject_code,
+        question_text=question_text,
+        model_answer=model_answer,
+        user_answer=user_answer,
+        question_type=question_type,
+        total_marks=total_marks,
+    )
 
     with db_session() as conn:
         conn.execute(
             """INSERT INTO practice_history
-            (subject_code, topic, question_type, prompt_question, user_answer, ai_feedback, score_estimate)
-            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (subject_code, topic, question_type, prompt_question, user_answer, ai_feedback, score_estimate, rubric_result_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 subject_code,
                 topic,
@@ -192,6 +202,7 @@ def api_practice_evaluate():
                 user_answer[:3000],
                 str(feedback.get("verdict", "")),
                 str(feedback.get("score_estimate", "")),
+                json.dumps(feedback),
             ),
         )
     return jsonify(feedback)

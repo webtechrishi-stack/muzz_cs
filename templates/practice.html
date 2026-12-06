@@ -213,7 +213,8 @@ async function evaluateAnswer() {
             body: JSON.stringify({
                 subject_code: document.getElementById('pracSubject').value,
                 topic: document.getElementById('pracTopic').value,
-                question_type: currentQuestionData.question_type,
+                question_type: currentQuestionData.question_type || 'Case Study',
+                marks: currentQuestionData.marks || 10,
                 question_text: currentQuestionData.question_body,
                 model_answer: currentQuestionData.model_answer,
                 user_answer: ans
@@ -222,22 +223,64 @@ async function evaluateAnswer() {
         const fb = await res.json();
         const box = document.getElementById('evalBox');
         box.classList.remove('hidden');
+        const rangeTxt = fb.score_range ? `Range: ${fb.score_range.low}–${fb.score_range.high}` : '';
+        const rowsHtml = (fb.point_scores || []).map(r => {
+            const rowCls = r.status === 'full'
+                ? 'bg-emerald-500/10 border-l-2 border-emerald-500'
+                : (r.status === 'partial' ? 'bg-amber-500/10 border-l-2 border-amber-500' : 'bg-rose-500/10 border-l-2 border-rose-500');
+            const badgeCls = r.status === 'full' ? 'text-emerald-400' : (r.status === 'partial' ? 'text-amber-400' : 'text-rose-400');
+            return `<tr class="border-b border-slate-800/60 ${rowCls}">
+                <td class="p-2 text-body">${r.point}<div class="text-[10px] text-muted mt-0.5">Quote: "${r.evidence_quote || 'not found'}"</div></td>
+                <td class="p-2 font-mono text-[10px] text-muted uppercase">${r.category}</td>
+                <td class="p-2 font-mono text-center text-muted">${r.marks_available}</td>
+                <td class="p-2 font-mono text-center font-bold ${badgeCls}">${r.marks_awarded}</td>
+                <td class="p-2 text-muted">${r.reason}</td>
+            </tr>`;
+        }).join('');
+
+        const sc = fb.structure_check || {};
+        const structHtml = (sc.expected || []).map(el => {
+            const ok = (sc.present || []).includes(el);
+            return `<span class="px-2 py-0.5 rounded text-[10px] border ${ok ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' : 'bg-rose-500/15 text-rose-400 border-rose-500/30'}">${ok ? '✓' : '✗'} ${el}</span>`;
+        }).join(' ');
+
+        const wrongHtml = (fb.wrong_statements && fb.wrong_statements.length)
+            ? `<div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-xs"><div class="font-semibold text-rose-400 mb-1">Contradictions / Wrong Statements</div><ul class="list-disc list-inside text-body space-y-0.5">${fb.wrong_statements.map(x => `<li>${x}</li>`).join('')}</ul></div>`
+            : '';
+
         box.innerHTML = `
-            <div class="flex items-center justify-between">
-                <span class="text-sm font-bold text-white">Examiner Verdict: ${fb.verdict || ''}</span>
-                <span class="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold">${fb.score_estimate || ''}</span>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <div class="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
-                    <div class="font-semibold text-emerald-400 mb-1">Strengths</div>
-                    <ul class="list-disc list-inside space-y-1 text-slate-300">${(fb.strengths || []).map(x => `<li>${x}</li>`).join('')}</ul>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <span class="text-sm font-bold text-heading">Examiner Verdict: ${fb.verdict || ''}</span>
+                    <span class="ml-2 text-xs text-muted">${rangeTxt} ${fb.rubric_cached ? '• Cached Rubric' : ''}</span>
                 </div>
-                <div class="p-3 rounded-lg bg-slate-900/70 border border-slate-800">
-                    <div class="font-semibold text-rose-400 mb-1">Missing Statutory Points</div>
-                    <ul class="list-disc list-inside space-y-1 text-slate-300">${(fb.missing_points || []).map(x => `<li>${x}</li>`).join('')}</ul>
-                </div>
+                <span class="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 text-xs font-bold">${fb.score_estimate || ''}</span>
             </div>
-            <div class="text-xs text-amber-300"><strong>CA → CS Tip:</strong> ${fb.ca_to_cs_tip || ''}</div>
+            <div class="overflow-x-auto rounded-lg border border-slate-800">
+                <table class="w-full text-left text-xs">
+                    <thead class="surface-muted text-muted">
+                        <tr>
+                            <th class="p-2">Scoring Point &amp; Evidence</th>
+                            <th class="p-2">Category</th>
+                            <th class="p-2 text-center">Avail</th>
+                            <th class="p-2 text-center">Awarded</th>
+                            <th class="p-2">Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+            <div class="p-3 rounded-lg surface-muted space-y-1.5 text-xs">
+                <div class="font-semibold text-heading">ICSI Structure Check (${sc.question_type || ''})</div>
+                <div class="flex flex-wrap gap-1.5">${structHtml}</div>
+                <div class="text-muted">${fb.structure_feedback || ''}</div>
+            </div>
+            ${wrongHtml}
+            <div class="p-3 rounded-lg surface-muted text-xs">
+                <div class="font-semibold text-rose-400 mb-1">Missing Statutory Points</div>
+                <ul class="list-disc list-inside space-y-0.5 text-body">${(fb.missing_points || []).map(x => `<li>${x}</li>`).join('')}</ul>
+            </div>
+            <div class="text-xs text-amber-400"><strong>CA → CS Tip:</strong> ${fb.ca_to_cs_tip || ''}</div>
             ${renderCitationBadges(fb.citation_report)}
         `;
     } finally {
