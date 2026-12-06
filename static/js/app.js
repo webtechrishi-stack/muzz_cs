@@ -66,6 +66,48 @@ function renderCitationBadges(report) {
     </div>`;
 }
 
+// Clickable Grounded Source Chips (Phase 3)
+function renderSourceChips(sources, limitedGrounding) {
+    let html = '';
+    if (limitedGrounding) {
+        html += `<div class="mt-2 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs font-medium">
+            ⚠ Limited grounding for this paper - verify with official ICSI modules before relying on details.
+        </div>`;
+    }
+    if (!sources || !sources.length) return html;
+    const chips = sources.map((s, idx) => {
+        if (s.chunk_id) {
+            const label = s.doc_type === 'amendment'
+                ? `Dec '26 Suppl. p.${s.page_num}`
+                : `Module p.${s.page_num}`;
+            return `<button type="button" onclick="openChunkModal(${s.chunk_id})"
+                class="px-2.5 py-1 rounded-md text-[11px] font-mono surface-muted text-indigo-400 hover:border-indigo-500/50 transition"
+                title="${String(s.snippet || '').replace(/"/g, '&quot;')}">${label}</button>`;
+        }
+        return `<span class="px-2.5 py-1 rounded-md text-[11px] font-mono surface-muted text-muted"
+            title="${String(s.snippet || '').replace(/"/g, '&quot;')}">${s.session || ''} ${s.question_num || ''}</span>`;
+    }).join(' ');
+    return html + `<div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs"><span class="text-[11px] text-muted font-medium">Sources:</span>${chips}</div>`;
+}
+
+async function openChunkModal(chunkId) {
+    const modal = document.getElementById('chunkModal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    document.getElementById('chunkModalTitle').textContent = 'Loading source chunk...';
+    document.getElementById('chunkModalMeta').textContent = '';
+    document.getElementById('chunkModalBody').textContent = '';
+    try {
+        const res = await fetch(`/api/chunks/${chunkId}`);
+        const c = await res.json();
+        document.getElementById('chunkModalTitle').textContent = c.title || 'ICSI Source Excerpt';
+        document.getElementById('chunkModalMeta').textContent = `${c.doc_type?.toUpperCase()} • ${c.source_file} • Page ${c.page_num} • Chunk #${c.id}`;
+        document.getElementById('chunkModalBody').textContent = c.content || '';
+    } catch (e) {
+        document.getElementById('chunkModalBody').textContent = 'Failed to load chunk: ' + e.message;
+    }
+}
+
 // Bookmark helper
 async function bookmarkItem(subjectCode, title, sourceTag, questionText, answerText, btnEl) {
     try {

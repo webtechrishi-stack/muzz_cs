@@ -3,7 +3,7 @@ import os
 from flask import Flask, jsonify, render_template, request
 from config import SUBJECTS, EXAM_SESSIONS_ORDER
 from core.db import init_db, get_corpus_stats, db_session
-from core.rag import search_questions, search_knowledge, get_rag_context
+from core.rag import search_questions, search_knowledge, get_rag_context, get_chunk_by_id
 from core.predictor import analyze_subject_trends
 from core.ai_engine import (
     get_api_key,
@@ -13,6 +13,7 @@ from core.ai_engine import (
     predict_dec2026_questions,
     summarize_amendments,
     generate_mock_paper,
+    draft_unofficial_pyq_answer,
 )
 
 app = Flask(__name__)
@@ -158,11 +159,6 @@ def api_practice_generate():
 
     rag_ctx = get_rag_context(subject_code, topic)
     result = generate_practice_question(subject_code, topic, question_type, difficulty, rag_ctx)
-    result["sources"] = {
-        "amendments": [{"file": a["source_file"], "page": a["page_num"]} for a in rag_ctx["amendments"]],
-        "modules": [{"file": m["source_file"], "page": m["page_num"]} for m in rag_ctx["modules"]],
-        "pyqs": [{"session": p["session"], "q": p["question_num"]} for p in rag_ctx["pyqs"]],
-    }
     return jsonify(result)
 
 
@@ -278,6 +274,25 @@ def api_save_key():
         return jsonify({"error": "API key cannot be empty."}), 400
     save_api_key(key, model)
     return jsonify({"ok": True, "has_api_key": True, "model": model})
+
+
+@app.route("/api/chunks/<int:chunk_id>")
+def api_get_chunk(chunk_id):
+    chunk = get_chunk_by_id(chunk_id)
+    if not chunk:
+        return jsonify({"error": "Chunk not found"}), 404
+    return jsonify(chunk)
+
+
+@app.route("/api/pyqs/<int:q_id>/draft-answer", methods=["POST"])
+def api_draft_pyq_answer(q_id):
+    with db_session() as conn:
+        row = conn.execute("SELECT * FROM questions WHERE id = ?", (q_id,)).fetchone()
+    if not row:
+        return jsonify({"error": "Question not found"}), 404
+    q = dict(row)
+    rag_ctx = get_rag_context(q["subject_code"], q["question_text"][:250])
+    return jsonify(draft_unofficial_pyq_answer(q, rag_ctx))
 
 
 @app.route("/api/health")

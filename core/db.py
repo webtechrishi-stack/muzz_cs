@@ -146,6 +146,21 @@ def init_db():
         if "rubric_result_json" not in cols:
             conn.execute("ALTER TABLE practice_history ADD COLUMN rubric_result_json TEXT DEFAULT '';")
 
+        # Non-destructive fix for misfiled GEN module chunks (Phase 3)
+        gen_count = conn.execute(
+            "SELECT COUNT(*) FROM knowledge_chunks WHERE subject_code = 'GEN'"
+        ).fetchone()[0]
+        if gen_count > 0:
+            conn.execute(
+                "UPDATE knowledge_chunks SET subject_code='532', subject_short='DPA' "
+                "WHERE subject_code='GEN' AND LOWER(source_file) LIKE '%drafting%'"
+            )
+            conn.execute(
+                "UPDATE knowledge_chunks SET subject_code='533', subject_short='CMADD' "
+                "WHERE subject_code='GEN' AND LOWER(source_file) LIKE '%compliance%'"
+            )
+            conn.execute("INSERT INTO chunks_fts(chunks_fts) VALUES('rebuild');")
+
 
 def clear_all_ingested_data():
     with db_session() as conn:

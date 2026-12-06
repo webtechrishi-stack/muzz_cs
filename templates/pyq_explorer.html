@@ -82,6 +82,17 @@
                 </summary>
                 <div class="mt-3 prose-exam text-slate-300 bg-emerald-950/20 p-4 rounded-lg border border-emerald-500/20">{{ q.answer_text }}</div>
             </details>
+            {% else %}
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span class="px-2.5 py-0.5 rounded text-[11px] bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                    No official answer in corpus
+                </span>
+                <button type="button" onclick="draftUnofficialAnswer({{ q.id }}, this)"
+                        class="px-3 py-1 rounded-lg text-xs bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-600/30">
+                    AI-drafted answer (unofficial)
+                </button>
+            </div>
+            <div id="unofficial-{{ q.id }}" class="hidden mt-2 space-y-2"></div>
             {% endif %}
         </div>
         {% else %}
@@ -104,6 +115,28 @@ async function bookmarkPyq(btn) {
         btn.dataset.a,
         btn
     );
+}
+
+async function draftUnofficialAnswer(qId, btn) {
+    const box = document.getElementById(`unofficial-${qId}`);
+    btn.disabled = true;
+    btn.textContent = 'Drafting unofficial answer...';
+    try {
+        const res = await fetch(`/api/pyqs/${qId}/draft-answer`, { method: 'POST' });
+        const d = await res.json();
+        box.classList.remove('hidden');
+        box.innerHTML = `
+            <div class="p-4 rounded-lg bg-amber-500/5 border border-amber-500/30 space-y-2">
+                <div class="text-[11px] font-semibold text-amber-400">⚠ ${d.label || 'AI-generated, unofficial study aid'}</div>
+                <div class="markdown-body text-body text-sm">${renderMarkdown(d.draft_answer || '')}</div>
+                ${renderSourceChips(d.sources, d.limited_grounding)}
+                ${renderCitationBadges(d.citation_report)}
+            </div>
+        `;
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'AI-drafted answer (unofficial)';
+    }
 }
 </script>
 {% endblock %}

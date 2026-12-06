@@ -72,6 +72,12 @@ def generate_practice_question(
 ) -> dict:
     subj = SUBJECTS.get(subject_code, {})
     subj_name = subj.get("name", subject_code)
+    limited = bool(rag_context.get("limited_grounding"))
+    grounding_rule = (
+        "\nIMPORTANT GROUNDING RULE: Module coverage for this subject is limited in the local corpus. "
+        "If a specific statutory detail is not covered in the provided material, state 'not covered in the provided material' instead of filling gaps from memory.\n"
+        if limited else ""
+    )
 
     prompt = f"""You are a Senior ICSI Paper Setter & Examiner for CS Professional Programme (Syllabus 2022) — December 2026 Examination.
 The student is a CA (Chartered Accountancy) student appearing for CS Professional in December 2026.
@@ -80,7 +86,7 @@ Subject: {subj_name} (Paper Code: {subject_code})
 Target Topic: {topic}
 Question Type: {question_type}
 Difficulty: {difficulty}
-
+{grounding_rule}
 GROUNDED REFERENCE MATERIAL (ICSI Modules, Dec 2026 Amendments, Past Papers):
 {rag_context.get('context_text', '')[:12000]}
 
@@ -122,6 +128,8 @@ Return ONLY raw JSON without markdown fences."""
             }
         combined_out = f"{data.get('question_body', '')}\n{data.get('model_answer', '')}\n{data.get('examiner_tips', '')}"
         data["citation_report"] = verify_citations(combined_out, ctx_text)
+        data["limited_grounding"] = limited
+        data["sources"] = rag_context.get("sources", [])
         return data
 
     # Offline / No-API-Key fallback grounded in retrieved PYQs & Amendments
@@ -138,6 +146,8 @@ Return ONLY raw JSON without markdown fences."""
         "question_body": sample_q,
         "model_answer": sample_a[:3500],
         "examiner_tips": f"{subj.get('ca_focus_tip', '')} (Note: Add your Gemini API key in Settings to unlock live custom AI question generation.)",
+        "limited_grounding": limited,
+        "sources": rag_context.get("sources", []),
     }
     out["citation_report"] = verify_citations(f"{sample_q}\n{sample_a[:3500]}", ctx_text)
     return out
@@ -345,4 +355,50 @@ Include 6 questions totaling 100 marks (e.g., 20+15+15+20+15+15 or 20+16+16+16+1
         "total_marks": 100,
         "time_allowed": "3 Hours",
         "questions": fallback_qs,
+    }
+
+
+def draft_unofficial_pyq_answer(question_row: dict, rag_context: dict) -> dict:
+    """Draft an unofficial AI answer for a PYQ that has no official ICSI Guideline Answer."""
+    code = question_row.get("subject_code", "")
+    subj = SUBJECTS.get(code, {})
+    limited = bool(rag_context.get("limited_grounding"))
+    ctx_text = rag_context.get("context_text", "")
+    grounding_rule = (
+        "If any statutory detail is not covered in the provided material, explicitly state 'not covered in the provided material' instead of guessing."
+        if limited else
+        "Cite ONLY verified Sections, Regulations, Secretarial Standards, and Forms from the reference material."
+    )
+
+    prompt = f"""You are an ICSI CS Professional Examiner drafting an UNOFFICIAL study-aid answer for a Past Year Question that lacks an official Guideline Answer.
+Subject: {subj.get('name', code)} ({code}) | Session: {question_row.get('session')} | {question_row.get('question_num')}
+{grounding_rule}
+
+QUESTION:
+{question_row.get('question_text', '')[:3000]}
+
+REFERENCE MATERIAL:
+{ctx_text[:10000]}
+
+Write a structured ICSI-style answer in clean Markdown (**Legal Provisions**, **Analysis**, **Conclusion**)."""
+
+    ok, text = _call_gemini(prompt, temperature=0.25)
+    if ok:
+        return {
+            "ai_powered": True,
+            "unofficial": True,
+            "label": "AI-generated, unofficial study aid (verify against ICSI modules)",
+            "draft_answer": text,
+            "limited_grounding": limited,
+            "sources": rag_context.get("sources", []),
+            "citation_report": verify_citations(text, ctx_text),
+        }
+    return {
+        "ai_powered": False,
+        "unofficial": True,
+        "label": "Offline Mode — Gemini API Key required to draft unofficial answer",
+        "draft_answer": f"Could not generate AI draft ({text}). Use the retrieved sources below to check ICSI modules.",
+        "limited_grounding": limited,
+        "sources": rag_context.get("sources", []),
+        "citation_report": {"citations": [], "summary": {"verified": 0, "in_corpus": 0, "unverified": 0, "total": 0}},
     }

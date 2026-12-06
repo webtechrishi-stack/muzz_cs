@@ -52,7 +52,7 @@ HEADER_ALIAS_TO_CODE = {
 
 
 def resolve_subject_code(text_or_name: str) -> str | None:
-    upper = text_or_name.upper().strip()
+    upper = re.sub(r"[_]+", " ", text_or_name).upper().strip()
     # Direct numeric code match
     m_code = re.search(r"\b(531|532|533|535|536|541|542|543|544|545|551|552|553|554|555)\b", upper)
     if m_code:

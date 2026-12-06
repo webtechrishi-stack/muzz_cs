@@ -157,6 +157,20 @@
         </div>
     </div>
 
+    <!-- Source Chunk Viewer Modal -->
+    <div id="chunkModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-3 max-h-[85vh] flex flex-col">
+            <div class="flex items-center justify-between">
+                <h3 id="chunkModalTitle" class="text-sm font-semibold text-heading">Source Excerpt</h3>
+                <button onclick="document.getElementById('chunkModal').classList.add('hidden')" class="text-muted hover:text-heading">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div id="chunkModalMeta" class="text-[11px] font-mono text-indigo-400"></div>
+            <div id="chunkModalBody" class="prose-exam text-xs text-body surface-muted p-4 rounded-xl overflow-y-auto flex-1"></div>
+        </div>
+    </div>
+
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
     <script>lucide.createIcons();</script>
     {% block scripts %}{% endblock %}

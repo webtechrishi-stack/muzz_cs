@@ -289,3 +289,34 @@ EXAM_SESSIONS_ORDER = [
     "December 2025",
     "June 2026",
 ]
+
+# Maintainable legal synonym & abbreviation map for FTS5 query expansion (Phase 3)
+SYNONYM_MAP = {
+    "sec": ["section", "sections"],
+    "s": ["section"],
+    "reg": ["regulation", "regulations"],
+    "mr-3": ["secretarial audit", "section 204"],
+    "mr3": ["mr-3", "secretarial audit", "section 204"],
+    "mgt-7": ["annual return", "section 92"],
+    "mgt-8": ["annual return", "certification"],
+    "aoc-4": ["financial statements", "section 137"],
+    "dir-12": ["appointment", "resignation", "director"],
+    "lodr": ["listing obligations", "sebi lodr", "regulation 17", "regulation 23"],
+    "icdr": ["issue of capital", "sebi icdr", "qip", "rights issue"],
+    "sast": ["takeover code", "substantial acquisition", "open offer"],
+    "pit": ["insider trading", "upsi", "trading window"],
+    "cirp": ["corporate insolvency resolution process", "ibc", "section 7", "section 9"],
+    "coc": ["committee of creditors", "section 21"],
+    "pufe": ["avoidance transactions", "preferential", "undervalued", "extortionate", "fraudulent"],
+    "brsr": ["business responsibility and sustainability reporting", "esg", "sustainability"],
+    "ss-1": ["secretarial standard-1", "board meeting", "section 173"],
+    "ss-2": ["secretarial standard-2", "general meeting", "agm", "egm"],
+    "csas": ["auditing standards", "icsi auditing standard"],
+    "ibc": ["insolvency and bankruptcy code", "cirp", "liquidation"],
+    "nclt": ["national company law tribunal", "section 230", "section 232"],
+    "rpt": ["related party transaction", "section 188", "regulation 23"],
+    "csr": ["corporate social responsibility", "section 135", "schedule vii"],
+    "id": ["independent director", "section 149", "schedule iv"],
+    "kmp": ["key managerial personnel", "section 203"],
+}
+
