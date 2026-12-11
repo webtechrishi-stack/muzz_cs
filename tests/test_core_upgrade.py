@@ -67,3 +67,55 @@ def test_login_welcome_muskan():
     r_post = c.post("/login", data={"student_name": "Muskan"}, follow_redirects=True)
     assert r_post.status_code == 200
     assert b"Hi Muskan" in r_post.data
+
+
+def test_mock_exam_ocr_sheets_validation_and_matching(monkeypatch):
+    import io
+    import json
+    import app as app_mod
+
+    c = app.test_client()
+
+    # 1. Missing files -> 400
+    r_no_file = c.post("/api/mock-exam/ocr-sheets", data={"questions_json": "[]"})
+    assert r_no_file.status_code == 400
+
+    # 2. Unsupported extension -> 400
+    r_bad_ext = c.post(
+        "/api/mock-exam/ocr-sheets",
+        data={
+            "files": (io.BytesIO(b"hello"), "notes.txt"),
+            "questions_json": json.dumps([{"q_num": "Question 1", "marks": 20}]),
+        },
+        content_type="multipart/form-data",
+    )
+    assert r_bad_ext.status_code == 400
+
+    # 3. Valid image + mocked Vision response matching out-of-order answers
+    monkeypatch.setattr(
+        app_mod,
+        "transcribe_and_match_handwritten_sheets",
+        lambda files_payload, questions: {
+            "ok": True,
+            "matched": [
+                {"q_num": "Question 2", "pages": "1", "confidence": "high", "transcribed_text": "As per Section 173..."},
+                {"q_num": "Question 1", "pages": "2", "confidence": "medium", "transcribed_text": "Board composition..."},
+            ],
+            "unmapped_notes": "",
+        },
+    )
+    r_ok = c.post(
+        "/api/mock-exam/ocr-sheets",
+        data={
+            "files": (io.BytesIO(b"\xff\xd8\xff\xe0fakejpg"), "page1.jpg"),
+            "questions_json": json.dumps([
+                {"q_num": "Question 1", "marks": 20, "topic": "Board"},
+                {"q_num": "Question 2", "marks": 15, "topic": "Notice"},
+            ]),
+        },
+        content_type="multipart/form-data",
+    )
+    assert r_ok.status_code == 200
+    d = r_ok.get_json()
+    assert d["ok"] is True
+    assert len(d["matched"]) == 2

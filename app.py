@@ -30,6 +30,7 @@ from core.ai_engine import (
     summarize_amendments,
     generate_mock_paper,
     draft_unofficial_pyq_answer,
+    transcribe_and_match_handwritten_sheets,
 )
 
 logging.basicConfig(
@@ -413,6 +414,46 @@ def api_mock_exam_generate():
     top_topics = " ".join(p["topic"] for p in trends.get("predictions", [])[:5])
     rag_ctx = get_rag_context(subject_code, top_topics)
     return jsonify(generate_mock_paper(subject_code, trends, rag_ctx))
+
+
+@app.route("/api/mock-exam/ocr-sheets", methods=["POST"])
+def api_mock_exam_ocr_sheets():
+    uploaded = request.files.getlist("files")
+    if not uploaded or all(not f.filename for f in uploaded):
+        return jsonify({"ok": False, "error": "Please select at least one image (JPG/PNG/WEBP) or PDF."}), 400
+    if len(uploaded) > 25:
+        return jsonify({"ok": False, "error": "Maximum 25 files/pages allowed per upload."}), 400
+
+    ext_mime = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".pdf": "application/pdf",
+    }
+    files_payload = []
+    total_bytes = 0
+    for f in uploaded:
+        fname = f.filename or ""
+        ext = os.path.splitext(fname.lower())[1]
+        if ext not in ext_mime:
+            return jsonify({"ok": False, "error": f"Unsupported file type '{fname}'. Use JPG, PNG, WEBP, or PDF."}), 400
+        raw_bytes = f.read()
+        total_bytes += len(raw_bytes)
+        if total_bytes > 20 * 1024 * 1024:
+            return jsonify({"ok": False, "error": "Total upload size exceeds 20 MB limit."}), 400
+        files_payload.append({"filename": fname, "mime_type": ext_mime[ext], "bytes": raw_bytes})
+
+    try:
+        questions = json.loads(request.form.get("questions_json") or "[]")
+    except Exception:
+        questions = []
+    if not questions:
+        return jsonify({"ok": False, "error": "Missing mock paper questions metadata."}), 400
+
+    result = transcribe_and_match_handwritten_sheets(files_payload, questions)
+    status_code = 200 if result.get("ok") else 400
+    return jsonify(result), status_code
 
 
 @app.route("/api/mock-exam/submit", methods=["POST"])

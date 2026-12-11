@@ -4,6 +4,7 @@ import logging
 import os
 import time
 from google import genai
+from google.genai import types
 from config import SUBJECTS, ENV_PATH, PAPER_STRUCTURES
 from core.citation_check import verify_citations
 from core.db import db_session
@@ -470,3 +471,79 @@ Write a structured ICSI-style answer in clean Markdown (**Legal Provisions**, **
         "sources": rag_context.get("sources", []),
         "citation_report": {"citations": [], "summary": {"verified": 0, "in_corpus": 0, "unverified": 0, "total": 0}},
     }
+
+
+def transcribe_and_match_handwritten_sheets(files_payload: list[dict], questions: list[dict]) -> dict:
+    """
+    Transcribe ordered handwritten answer-sheet images/PDFs using Gemini Vision
+    and match each answer (even out-of-order or multi-page) to the Mock Paper questions.
+    files_payload: [{"filename": str, "mime_type": str, "bytes": bytes}, ...]
+    questions: [{"q_num": "Question 1", "topic": str, "marks": int, "question_text": str}, ...]
+    """
+    api_key = get_api_key()
+    if not api_key:
+        return {"ok": False, "error": "GEMINI_API_KEY is not configured. Add your key in Settings to use handwritten OCR."}
+    if not files_payload:
+        return {"ok": False, "error": "Please upload at least one image (JPG/PNG) or PDF of your handwritten answers."}
+
+    q_summary = "\n".join(
+        f"- {q.get('q_num')}: ({q.get('marks')} marks) Topic: {q.get('topic')} | {str(q.get('question_text', ''))[:220]}"
+        for q in questions
+    )
+
+    prompt = f"""You are an expert ICSI CS Professional exam evaluator transcribing a student's handwritten answer sheets.
+The student uploaded {len(files_payload)} page/file(s) in order. Answers may span multiple pages or be written out of order (e.g., Q4 before Q1).
+
+MOCK PAPER QUESTIONS:
+{q_summary}
+
+TASK:
+1. Read every handwritten page carefully, preserving exact Section/Regulation/SS-1/SS-2 numbers, headings, and legal phrasing.
+2. Mark any genuinely unreadable word as `[illegible]`.
+3. Match each handwritten answer block to its exact `q_num` from the list above (e.g., "Question 1", "Question 2").
+4. Return ONLY valid JSON matching this schema:
+{{
+  "matched": [
+    {{
+      "q_num": "Question 1",
+      "pages": "1-2",
+      "confidence": "high | medium | low",
+      "transcribed_text": "Full faithful transcription of the student's answer for this question"
+    }}
+  ],
+  "unmapped_notes": "Any text that could not be matched to a question number (or empty string)"
+}}"""
+
+    parts = [prompt]
+    for f in files_payload:
+        parts.append(types.Part.from_bytes(data=f["bytes"], mime_type=f["mime_type"]))
+
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    if model == "gemini-2.5-flash":
+        model = "gemini-3.5-flash-lite"
+
+    last_err = ""
+    for attempt, delay in enumerate((0, 1, 2)):
+        if delay:
+            time.sleep(delay)
+        try:
+            client = genai.Client(api_key=api_key, http_options={"timeout": 60000})
+            resp = client.models.generate_content(
+                model=model,
+                contents=parts,
+                config={"temperature": 0.1},
+            )
+            raw = (resp.text or "").strip()
+            if raw.startswith("```"):
+                raw = raw.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            parsed = json.loads(raw)
+            return {
+                "ok": True,
+                "matched": parsed.get("matched") or [],
+                "unmapped_notes": parsed.get("unmapped_notes") or "",
+            }
+        except Exception as e:
+            last_err = str(e)
+            logger.warning("Handwritten OCR attempt %d failed: %s", attempt + 1, last_err)
+
+    return {"ok": False, "error": f"Handwritten OCR failed: {last_err[:180]}"}
