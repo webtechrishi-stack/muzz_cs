@@ -211,6 +211,67 @@ def init_db():
                 title TEXT NOT NULL,
                 content TEXT NOT NULL
             );
+
+            -- Rishi AI & Data Engineering Workspace Tables (isolated from CS Prep)
+            CREATE TABLE IF NOT EXISTS rishi_questions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug TEXT UNIQUE NOT NULL,
+                domain TEXT NOT NULL,
+                exp_band TEXT NOT NULL,
+                company_tag TEXT NOT NULL,
+                q_type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                hints_json TEXT DEFAULT '[]',
+                solution TEXT NOT NULL,
+                followup_traps TEXT DEFAULT '',
+                starter_code TEXT DEFAULT '',
+                test_cases_json TEXT DEFAULT '[]'
+            );
+
+            CREATE TABLE IF NOT EXISTS rishi_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                question_slug TEXT DEFAULT '',
+                domain TEXT NOT NULL,
+                exp_band TEXT NOT NULL,
+                title TEXT NOT NULL,
+                submission TEXT NOT NULL,
+                score REAL DEFAULT 0.0,
+                max_score REAL DEFAULT 10.0,
+                rubric_json TEXT DEFAULT '{}',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS rishi_flashcards (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                domain TEXT NOT NULL,
+                exp_band TEXT NOT NULL,
+                front TEXT NOT NULL,
+                back TEXT NOT NULL,
+                ease_factor REAL DEFAULT 2.5,
+                interval_days INTEGER DEFAULT 1,
+                repetitions INTEGER DEFAULT 0,
+                next_review_date TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS rishi_chat_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL DEFAULT 'Tech Mentor Chat',
+                exp_band TEXT NOT NULL DEFAULT '2-4',
+                domain TEXT DEFAULT 'All',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS rishi_chat_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY(session_id) REFERENCES rishi_chat_sessions(id) ON DELETE CASCADE
+            );
             """
         )
 

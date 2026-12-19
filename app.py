@@ -12,6 +12,7 @@ from core.rag import search_questions, search_knowledge, get_rag_context, get_ch
 from core.predictor import analyze_subject_trends
 from core.chat_engine import stream_chat_reply, MAX_MESSAGE_CHARS
 from core.citation_check import extract_citations, verify_citations
+from rishi.routes import rishi_bp
 from core.study_tools import (
     get_weak_topics_summary,
     generate_last_week_plan,
@@ -41,6 +42,7 @@ logging.basicConfig(
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "cs-dec-2026-secret-key")
 init_db()
+app.register_blueprint(rishi_bp)
 
 
 def _valid_subject(code: str) -> str:
@@ -72,6 +74,11 @@ def login_page():
         name = (request.form.get("student_name") or "Muskan").strip() or "Muskan"
         session["welcomed"] = True
         session["student_name"] = name
+        if name.lower() == "rishi":
+            session["workspace"] = "rishi"
+            session.setdefault("rishi_exp_band", "2-4")
+            return redirect(url_for("rishi.dashboard"))
+        session["workspace"] = "cs"
         return redirect(url_for("dashboard"))
     return render_template("login.html", motivation=random.choice(MOTIVATIONS))
 

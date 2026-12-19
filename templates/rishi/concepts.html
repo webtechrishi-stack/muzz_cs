@@ -1,0 +1,37 @@
+{% extends "rishi/base_rishi.html" %}
+{% block title %}GenAI & DE Concepts — Rishi AI & DE{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-2xl font-bold text-heading">GenAI &amp; Data Engineering Concept Studio</h2>
+            <p class="text-sm text-muted mt-1">Production-grade mental models and <strong>"Why Not X?"</strong> trade-off cards.</p>
+        </div>
+        <div class="flex gap-2 text-xs">
+            <a href="{{ url_for('rishi.concepts_page') }}" class="px-3 py-1.5 rounded-lg surface-muted text-heading">All</a>
+            <a href="{{ url_for('rishi.concepts_page', domain='Data Engineering') }}" class="px-3 py-1.5 rounded-lg surface-muted text-heading">Data Engineering</a>
+            <a href="{{ url_for('rishi.concepts_page', domain='GenAI') }}" class="px-3 py-1.5 rounded-lg surface-muted text-heading">GenAI / LLMs</a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {% for g in guides %}
+        <div class="glass-card rounded-xl p-5 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+                <span class="px-2 py-0.5 rounded font-mono bg-emerald-500/15 text-emerald-400">{{ g.domain }}</span>
+                <span class="font-mono text-indigo-400">{{ g.exp_band }} yrs</span>
+            </div>
+            <h3 class="text-base font-bold text-heading">{{ g.title }}</h3>
+            <p class="text-xs text-muted">{{ g.summary }}</p>
+            <ul class="list-disc list-inside space-y-1 text-xs text-body">
+                {% for pt in g.key_points %}<li>{{ pt }}</li>{% endfor %}
+            </ul>
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+                <strong>Why Not X?</strong> {{ g.why_not_x }}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

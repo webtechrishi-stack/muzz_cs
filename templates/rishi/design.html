@@ -1,0 +1,67 @@
+{% extends "rishi/base_rishi.html" %}
+{% block title %}System Design & 2 AM Debugging — Rishi AI & DE{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div>
+        <h2 class="text-2xl font-bold text-heading">System Design &amp; 2 AM Production Debugging Studio</h2>
+        <p class="text-sm text-muted mt-1">Graded on the 7-Pillar Principal Architect Rubric (Requirements, Storage, Compute, AI/Retrieval, Evals, Failure Modes, FinOps).</p>
+    </div>
+
+    <div class="glass-card rounded-xl p-5 space-y-4">
+        <label class="block text-xs font-semibold text-muted">Choose Architecture / Incident Scenario</label>
+        <select id="designScenario" onchange="loadScenario()" class="w-full px-3 py-2 rounded-xl input-field text-sm">
+            {% for s in scenarios %}
+            <option value="{{ loop.index0 }}">[{{ s.exp_band }} yrs] {{ s.title }}</option>
+            {% endfor %}
+        </select>
+        <div id="scenarioPrompt" class="p-4 rounded-xl surface-muted text-sm text-body"></div>
+        <div id="scenarioFocus" class="text-xs text-indigo-400"></div>
+
+        <textarea id="designInput" rows="8" placeholder="Walk through your architecture or 2 AM debugging steps:&#10;1. Requirements / SLAs / Triage&#10;2. Storage & Schema / Indexing&#10;3. Compute & Streaming/Batch&#10;4. GenAI / Retrieval Layer&#10;5. Observability & Evals&#10;6. Failure Modes & Recovery&#10;7. Cost / FinOps Estimate"
+                  class="w-full p-4 rounded-xl input-field text-xs focus:outline-none focus:border-emerald-500"></textarea>
+
+        <button id="btnEvalDesign" onclick="evaluateDesign()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">
+            Grade Against 7-Pillar Rubric
+        </button>
+
+        <div id="designResult" class="hidden p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/30 space-y-3 text-xs"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SCENARIOS = {{ scenarios | tojson }};
+function loadScenario() {
+    const s = SCENARIOS[document.getElementById('designScenario').value || 0];
+    document.getElementById('scenarioPrompt').textContent = s.prompt;
+    document.getElementById('scenarioFocus').textContent = 'Key Areas: ' + s.focus;
+}
+loadScenario();
+
+async function evaluateDesign() {
+    const s = SCENARIOS[document.getElementById('designScenario').value || 0];
+    const btn = document.getElementById('btnEvalDesign');
+    const box = document.getElementById('designResult');
+    btn.disabled = true; btn.textContent = 'Grading 7 Pillars...';
+    try {
+        const res = await fetch('/rishi/api/design/evaluate', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: s.title, prompt: s.prompt, submission: document.getElementById('designInput').value })
+        });
+        const d = await res.json();
+        box.classList.remove('hidden');
+        const rows = (d.pillars || []).map(p => `<tr><td class="p-2 border border-slate-700 font-semibold">${p.pillar}</td><td class="p-2 border border-slate-700 font-mono">${p.awarded}/${p.available}</td><td class="p-2 border border-slate-700">${p.feedback}</td></tr>`).join('');
+        box.innerHTML = `
+            <div class="flex justify-between font-bold text-sm text-heading"><span>Verdict: ${d.verdict}</span><span class="text-emerald-400">${d.score} / ${d.max_score}</span></div>
+            ${rows ? `<table class="w-full text-left"><thead><tr><th class="p-2 border border-slate-700">Pillar</th><th class="p-2 border border-slate-700">Score</th><th class="p-2 border border-slate-700">Feedback</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+            <div class="text-rose-400"><strong>Blind Spots:</strong> ${(d.blind_spots || []).join(' • ')}</div>
+            <div class="text-amber-300"><strong>Principal Follow-up:</strong> ${d.probing_followup || ''}</div>
+        `;
+    } finally {
+        btn.disabled = false; btn.textContent = 'Grade Against 7-Pillar Rubric';
+    }
+}
+</script>
+{% endblock %}

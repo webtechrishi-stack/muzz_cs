@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Rishi • AI & Data Engineering Cockpit{% endblock %}</title>
+    <script>
+        if (localStorage.getItem('cs_prep_theme') === 'light') {
+            document.documentElement.classList.remove('dark');
+        }
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { darkMode: 'class' };</script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/custom.css') }}">
+</head>
+<body class="min-h-screen flex antialiased">
+
+    <!-- Fixed Sidebar -->
+    <aside class="w-64 shrink-0 border-r app-sidebar flex-col justify-between hidden md:flex md:sticky md:top-0 md:h-screen md:overflow-hidden">
+        <div>
+            <div class="p-5 border-b border-slate-800/40">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+                        <i data-lucide="cpu" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-sm tracking-tight text-heading">Rishi • AI &amp; DE</h1>
+                        <p class="text-[11px] text-emerald-400 font-medium">Exp: {{ current_band }} yrs</p>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="p-3 space-y-1 text-sm">
+                <a href="{{ url_for('rishi.dashboard') }}" class="flex items-center gap-3 px-3 py-2 rounded-lg transition {{ 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 font-medium' if request.endpoint == 'rishi.dashboard' else 'text-muted hover:bg-emerald-500/10 hover:text-heading' }}">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>Command Center</span>
+                </a>
+                <a href="{{ url_for('rishi.lab_page') }}" class="flex items-center gap-3 px-3 py-2 rounded-lg transition {{ 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 font-medium' if request.endpoint == 'rishi.lab_page' else 'text-muted hover:bg-emerald-500/10 hover:text-heading' }}">
+                    <i data-lucide="terminal" class="w-4 h-4"></i><span>SQL &amp; Python Lab</span>
+                </a>
+                <a href="{{ url_for('rishi.questions_page') }}" class="flex items-center gap-3 px-3 py-2 rounded-lg transition {{ 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 font-medium' if request.endpoint == 'rishi.questions_page' else 'text-muted hover:bg-emerald-500/10 hover:text-heading' }}">
+                    <i data-lucide="building-2" class="w-4 h-4"></i><span>Top-Company Bank</span>
+                </a>
+                <a href="{{ url_for('rishi.concepts_page') }}" class="flex items-center gap-3 px-3 py-2 rounded-lg transition {{ 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 font-medium' if request.endpoint == 'rishi.concepts_page' else 'text-muted hover:bg-emerald-500/10 hover:text-heading' }}">
+                    <i data-lucide="book-open" class="w-4 h-4"></i><span>GenAI &amp; DE Concepts</span>
+                </a>
+                <a href="{{ url_for('rishi.design_page') }}" class="flex items-center gap-3 px-3 py-2 rounded-lg transition {{ 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 font-medium' if request.endpoint == 'rishi.design_page' else 'text-muted hover:bg-emerald-500/10 hover:text-heading' }}">
+                    <i data-lucide="network" class="w-4 h-4"></i><span>System Design &amp; Debug</span>
+                </a>
+                <a href="{{ url_for('rishi.mentor_page') }}" class="flex items-center gap-3 px-3 py-2 rounded-lg transition {{ 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 font-medium' if request.endpoint == 'rishi.mentor_page' else 'text-muted hover:bg-emerald-500/10 hover:text-heading' }}">
+                    <i data-lucide="bot" class="w-4 h-4"></i><span>Ask Tech Mentor</span>
+                </a>
+                <a href="{{ url_for('rishi.mock_page') }}" class="flex items-center gap-3 px-3 py-2 rounded-lg transition {{ 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 font-medium' if request.endpoint == 'rishi.mock_page' else 'text-muted hover:bg-emerald-500/10 hover:text-heading' }}">
+                    <i data-lucide="timer" class="w-4 h-4"></i><span>Mock Interview Loop</span>
+                </a>
+                <a href="{{ url_for('rishi.tracker_page') }}" class="flex items-center gap-3 px-3 py-2 rounded-lg transition {{ 'bg-emerald-600/15 text-emerald-400 border border-emerald-500/30 font-medium' if request.endpoint == 'rishi.tracker_page' else 'text-muted hover:bg-emerald-500/10 hover:text-heading' }}">
+                    <i data-lucide="layers" class="w-4 h-4"></i><span>Weak Spots &amp; SM-2</span>
+                </a>
+            </nav>
+        </div>
+
+        <div class="p-4 border-t border-slate-800/40 space-y-2.5">
+            <div>
+                <label class="block text-[10px] uppercase tracking-wider text-muted mb-1">Experience Band</label>
+                <select id="globalExpBand" onchange="setRishiBand(this.value)" class="w-full px-2.5 py-1.5 rounded-lg input-field text-xs font-medium">
+                    {% for k, v in exp_bands.items() %}
+                    <option value="{{ k }}" {{ 'selected' if current_band == k else '' }}>{{ k }} Years</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button onclick="toggleTheme()" class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs surface-muted text-heading">
+                <span class="flex items-center gap-2"><i data-lucide="sun-moon" class="w-3.5 h-3.5 text-emerald-400"></i><span id="themeToggleLabel">Light Mode</span></span>
+                <span class="text-[10px] text-muted">Theme</span>
+            </button>
+            <button onclick="openApiKeyModal()" class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs border {{ 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' if has_api_key else 'border-amber-500/40 bg-amber-500/10 text-amber-400' }}">
+                <span class="flex items-center gap-2"><i data-lucide="key-round" class="w-3.5 h-3.5"></i>{{ 'Gemini AI Active' if has_api_key else 'Set Gemini Key' }}</span>
+                <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
+            </button>
+            <div class="flex items-center justify-between text-[11px] text-muted">
+                <span>AI &amp; DE Cockpit</span>
+                <a href="{{ url_for('logout_page') }}" class="text-indigo-400 hover:underline">Switch User</a>
+            </div>
+        </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+        <header class="md:hidden flex items-center justify-between px-4 py-3 border-b app-sidebar">
+            <span class="font-bold text-sm text-heading">Rishi • AI &amp; DE ({{ current_band }}y)</span>
+            <div class="flex items-center gap-1.5 text-xs">
+                <a href="{{ url_for('rishi.dashboard') }}" class="px-2 py-1 rounded surface-muted">Home</a>
+                <a href="{{ url_for('rishi.lab_page') }}" class="px-2 py-1 rounded surface-muted">Lab</a>
+                <a href="{{ url_for('rishi.mentor_page') }}" class="px-2 py-1 rounded surface-muted">Mentor</a>
+                <button onclick="toggleTheme()" class="px-2 py-1 rounded surface-muted">☀/☾</button>
+            </div>
+        </header>
+
+        <main class="flex-1 p-5 md:p-8 max-w-7xl w-full mx-auto">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <!-- Gemini Key Modal -->
+    <div id="apiKeyModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-card rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-semibold text-heading">Gemini AI Configuration</h3>
+                <button onclick="closeApiKeyModal()" class="text-muted hover:text-heading">✕</button>
+            </div>
+            <form onsubmit="saveApiKeySettings(event)" class="space-y-4">
+                <input id="modalApiKeyInput" type="password" placeholder="AIzaSy..." class="w-full px-3 py-2 rounded-lg input-field text-sm">
+                <select id="modalModelSelect" class="w-full px-3 py-2 rounded-lg input-field text-sm">
+                    <option value="gemini-3.5-flash-lite" {{ 'selected' if current_model in ('gemini-3.5-flash-lite', 'gemini-2.5-flash') else '' }}>gemini-3.5-flash-lite</option>
+                    <option value="gemini-2.5-pro" {{ 'selected' if current_model == 'gemini-2.5-pro' else '' }}>gemini-2.5-pro</option>
+                </select>
+                <div id="modalKeyStatus" class="text-xs"></div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeApiKeyModal()" class="px-4 py-2 rounded-lg text-xs surface-muted">Cancel</button>
+                    <button type="submit" class="px-4 py-2 rounded-lg text-xs bg-emerald-600 text-white font-medium">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+    <script>
+        async function setRishiBand(band) {
+            await fetch('/rishi/api/exp-band', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ exp_band: band })
+            });
+            window.location.reload();
+        }
+        lucide.createIcons();
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

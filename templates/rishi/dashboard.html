@@ -1,0 +1,78 @@
+{% extends "rishi/base_rishi.html" %}
+{% block title %}Command Center — Rishi AI & DE{% endblock %}
+
+{% block content %}
+<div class="space-y-8">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium mb-2">
+                {{ exp_bands[current_band].label }}
+            </div>
+            <h2 class="text-2xl md:text-3xl font-bold text-heading">Welcome back, Rishi</h2>
+            <p class="text-sm text-muted mt-1">{{ exp_bands[current_band].focus }}</p>
+        </div>
+        <div class="flex gap-2.5">
+            <a href="{{ url_for('rishi.lab_page') }}" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium">Open SQL &amp; Python Lab</a>
+            <a href="{{ url_for('rishi.mentor_page') }}" class="px-4 py-2.5 rounded-xl surface-muted text-heading text-sm font-medium">Ask Tech Mentor</a>
+        </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {% for dom in ["SQL", "Python", "Data Engineering", "GenAI"] %}
+        <div class="glass-card rounded-xl p-4">
+            <div class="text-xs text-muted">{{ dom }}</div>
+            <div class="text-2xl font-bold text-heading mt-1">{{ q_counts.get(dom, 0) }} <span class="text-xs font-normal text-muted">bank Qs</span></div>
+            <div class="text-[11px] text-emerald-400 mt-1">
+                Avg Score: {{ (domain_avgs.get(dom)|string + '%') if dom in domain_avgs else 'Not tested yet' }}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Daily Smart Mix -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {% if daily_sql %}
+        <div class="glass-card rounded-xl p-5 flex flex-col justify-between">
+            <div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-sky-500/15 text-sky-400">SQL • {{ daily_sql.company_tag }}</span>
+                <h3 class="text-sm font-semibold text-heading mt-2">{{ daily_sql.title }}</h3>
+                <p class="text-xs text-muted mt-1">{{ daily_sql.prompt[:120] }}...</p>
+            </div>
+            <a href="{{ url_for('rishi.lab_page', slug=daily_sql.slug) }}" class="mt-4 text-xs text-emerald-400 font-medium">Solve in SQL Sandbox →</a>
+        </div>
+        {% endif %}
+        {% if daily_py %}
+        <div class="glass-card rounded-xl p-5 flex flex-col justify-between">
+            <div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-500/15 text-indigo-400">Python • {{ daily_py.company_tag }}</span>
+                <h3 class="text-sm font-semibold text-heading mt-2">{{ daily_py.title }}</h3>
+                <p class="text-xs text-muted mt-1">{{ daily_py.prompt[:120] }}...</p>
+            </div>
+            <a href="{{ url_for('rishi.lab_page', slug=daily_py.slug) }}" class="mt-4 text-xs text-emerald-400 font-medium">Run Python Tests →</a>
+        </div>
+        {% endif %}
+        <div class="glass-card rounded-xl p-5 flex flex-col justify-between">
+            <div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-400">SM-2 Flashcards</span>
+                <h3 class="text-sm font-semibold text-heading mt-2">{{ due_cards }} Cards Due Today</h3>
+                <p class="text-xs text-muted mt-1">Spark skew, Iceberg vs Delta, Hybrid RAG, LLM token cost math.</p>
+            </div>
+            <a href="{{ url_for('rishi.tracker_page') }}" class="mt-4 text-xs text-emerald-400 font-medium">Review Due Cards →</a>
+        </div>
+    </div>
+
+    <!-- Company Tracks -->
+    <div class="space-y-3">
+        <h3 class="text-base font-semibold text-heading">Top-Company Prep Tracks</h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {% for t in company_tracks %}
+            <div class="glass-card rounded-xl p-4 space-y-2">
+                <div class="text-sm font-semibold text-heading">{{ t.name }}</div>
+                <p class="text-xs text-muted leading-relaxed">{{ t.focus }}</p>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

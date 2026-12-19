@@ -1,0 +1,52 @@
+{% extends "rishi/base_rishi.html" %}
+{% block title %}Mock Interview Loop — Rishi AI & DE{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-2xl font-bold text-heading">Timed Mock Interview Loop ({{ current_band }} yrs)</h2>
+            <p class="text-sm text-muted mt-1">45-minute technical round across SQL, Python, Data Engineering &amp; GenAI.</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <span id="rishiTimer" class="px-4 py-2 rounded-xl surface-muted font-mono text-sm font-bold text-emerald-400">45:00</span>
+            <button onclick="startRishiTimer()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-medium">Start Round</button>
+        </div>
+    </div>
+
+    <div class="space-y-4">
+        {% for q in mock_questions %}
+        <div class="glass-card rounded-xl p-5 space-y-3">
+            <div class="flex items-center justify-between text-xs">
+                <span class="font-mono text-emerald-400 font-semibold">{{ q.domain }} • {{ q.q_type }}</span>
+                <span class="text-muted">{{ q.company_tag }}</span>
+            </div>
+            <h3 class="text-base font-bold text-heading">{{ q.title }}</h3>
+            <p class="text-sm text-body">{{ q.prompt }}</p>
+            <textarea id="mock-rishi-{{ loop.index0 }}" rows="4" placeholder="Write your answer/approach..." class="w-full p-3 rounded-xl input-field text-xs"></textarea>
+            <details class="text-xs">
+                <summary class="cursor-pointer text-emerald-400 font-medium">Reveal Reference Solution</summary>
+                <pre class="mt-2 p-3 rounded-lg surface-muted font-mono whitespace-pre-wrap text-body">{{ q.solution }}</pre>
+            </details>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let sec = 2700, tid = null;
+function startRishiTimer() {
+    if (tid) return;
+    tid = setInterval(() => {
+        if (sec > 0) {
+            sec--;
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            document.getElementById('rishiTimer').textContent = `${m}:${s}`;
+        }
+    }, 1000);
+}
+</script>
+{% endblock %}

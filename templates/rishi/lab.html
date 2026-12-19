@@ -1,0 +1,141 @@
+{% extends "rishi/base_rishi.html" %}
+{% block title %}SQL & Python Lab — Rishi AI & DE{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-2xl font-bold text-heading">Executable SQL &amp; Python Coding Lab</h2>
+            <p class="text-sm text-muted mt-1">Run real SQL against FAANG schemas or run Python test cases, then get Staff Interviewer rubric grading.</p>
+        </div>
+        <select onchange="window.location.href='/rishi/lab?slug=' + this.value" class="px-3 py-2 rounded-xl input-field text-xs font-medium max-w-sm">
+            {% for q in lab_questions %}
+            <option value="{{ q.slug }}" {{ 'selected' if selected and q.slug == selected.slug else '' }}>
+                [{{ q.domain }} • {{ q.exp_band }}y] {{ q.title }}
+            </option>
+            {% endfor %}
+        </select>
+    </div>
+
+    {% if selected %}
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Left: Problem + Hints + Schema -->
+        <div class="glass-card rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+                <span class="px-2.5 py-0.5 rounded text-xs font-mono bg-emerald-500/15 text-emerald-400">{{ selected.domain }} • {{ selected.exp_band }} yrs</span>
+                <span class="text-xs text-muted">{{ selected.company_tag }}</span>
+            </div>
+            <h3 class="text-lg font-bold text-heading">{{ selected.title }}</h3>
+            <div class="markdown-body text-sm text-body surface-muted p-4 rounded-xl" data-md="{{ selected.prompt | e }}"></div>
+
+            <details class="text-xs">
+                <summary class="cursor-pointer font-semibold text-indigo-400">Progressive Hints &amp; Interviewer Traps</summary>
+                <ul class="mt-2 list-disc list-inside space-y-1 text-muted">
+                    {% for h in selected.hints %}<li>{{ h }}</li>{% endfor %}
+                </ul>
+                <div class="mt-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300">{{ selected.followup_traps }}</div>
+            </details>
+
+            <details class="text-xs">
+                <summary class="cursor-pointer font-semibold text-emerald-400">Reveal Optimal Reference Solution</summary>
+                <pre class="mt-2 p-3 rounded-lg surface-muted font-mono text-xs overflow-x-auto text-body">{{ selected.solution }}</pre>
+            </details>
+
+            {% if selected.domain == 'SQL' %}
+            <div class="text-[11px] text-muted surface-muted p-3 rounded-lg">
+                <strong>Available Sandbox Tables:</strong> <code>employees(emp_id, name, dept, salary)</code>, <code>users(user_id, signup_date, country)</code>, <code>events(event_id, user_id, event_name, event_ts)</code>, <code>orders(order_id, user_id, amount, order_date)</code>, <code>rag_queries(query_id, model, latency_ms, tokens_used, retrieval_hits, created_date)</code>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Right: Editor + Run + Evaluate -->
+        <div class="glass-card rounded-xl p-5 space-y-4">
+            <textarea id="labEditor" rows="11" class="w-full p-3.5 rounded-xl input-field font-mono text-xs focus:outline-none focus:border-emerald-500">{{ selected.starter_code }}</textarea>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button onclick="runLabCode()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
+                    {{ 'Run SQL Query' if selected.domain == 'SQL' else 'Run Python Tests' }}
+                </button>
+                <button onclick="evaluateLab()" id="btnEvalLab" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+                    Evaluate Like Staff Interviewer
+                </button>
+            </div>
+            <div id="runOutput" class="hidden p-3.5 rounded-xl surface-muted text-xs space-y-2 overflow-x-auto"></div>
+            <div id="evalOutput" class="hidden p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/30 text-xs space-y-2"></div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('[data-md]').forEach(el => { el.innerHTML = renderMarkdown(el.getAttribute('data-md')); });
+
+async function runLabCode() {
+    const out = document.getElementById('runOutput');
+    out.classList.remove('hidden');
+    out.textContent = 'Running...';
+    const domain = {{ (selected.domain if selected else 'SQL') | tojson }};
+    const code = document.getElementById('labEditor').value;
+
+    if (domain === 'SQL') {
+        const res = await fetch('/rishi/api/sql/run', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sql: code })
+        });
+        const d = await res.json();
+        if (!d.ok) { out.innerHTML = `<span class="text-rose-400">${d.error}</span>`; return; }
+        const ths = d.columns.map(c => `<th class="p-1.5 border border-slate-700">${c}</th>`).join('');
+        const trs = d.rows.map(r => `<tr>${r.map(v => `<td class="p-1.5 border border-slate-700">${v}</td>`).join('')}</tr>`).join('');
+        const warns = (d.warnings || []).map(w => `<div class="text-amber-400">⚠ ${w}</div>`).join('');
+        out.innerHTML = `
+            <div class="text-emerald-400 font-semibold">Returned ${d.row_count} row(s)</div>
+            ${warns}
+            <table class="w-full text-left font-mono"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>
+            <div class="text-[10px] text-muted">Plan: ${(d.query_plan || []).join(' | ')}</div>
+        `;
+    } else {
+        const res = await fetch('/rishi/api/python/run', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slug: {{ (selected.slug if selected else '') | tojson }}, code })
+        });
+        const d = await res.json();
+        if (!d.ok) { out.innerHTML = `<span class="text-rose-400">${d.error}</span>`; return; }
+        out.innerHTML = `<div class="font-semibold text-emerald-400">Passed ${d.passed}/${d.total} tests</div>` +
+            d.results.map(r => `<div class="${r.passed ? 'text-emerald-400' : 'text-rose-400'}">${r.passed ? '✓' : '✗'} ${r.call} → ${JSON.stringify(r.actual)}</div>`).join('');
+    }
+}
+
+async function evaluateLab() {
+    const btn = document.getElementById('btnEvalLab');
+    const box = document.getElementById('evalOutput');
+    btn.disabled = true; btn.textContent = 'Grading...';
+    try {
+        const res = await fetch('/rishi/api/evaluate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                slug: {{ (selected.slug if selected else '') | tojson }},
+                domain: {{ (selected.domain if selected else 'SQL') | tojson }},
+                title: {{ (selected.title if selected else '') | tojson }},
+                prompt: {{ (selected.prompt if selected else '') | tojson }},
+                solution: {{ (selected.solution if selected else '') | tojson }},
+                submission: document.getElementById('labEditor').value
+            })
+        });
+        const d = await res.json();
+        box.classList.remove('hidden');
+        box.innerHTML = `
+            <div class="flex justify-between font-bold text-sm text-heading">
+                <span>Verdict: ${d.verdict}</span>
+                <span class="text-emerald-400">${d.score} / ${d.max_score}</span>
+            </div>
+            <div class="text-body"><strong>Complexity / Plan:</strong> ${d.complexity_or_plan}</div>
+            <ul class="list-disc list-inside text-muted">${(d.improvements || []).map(x => `<li>${x}</li>`).join('')}</ul>
+            <div class="text-amber-300"><strong>Follow-up Trap:</strong> ${d.scale_followup}</div>
+        `;
+    } finally {
+        btn.disabled = false; btn.textContent = 'Evaluate Like Staff Interviewer';
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "rishi/base_rishi.html" %}
+{% block title %}Weak Spots & SM-2 Flashcards — Rishi AI & DE{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-2xl font-bold text-heading">Weak-Spot Tracker &amp; SM-2 Flashcards</h2>
+            <p class="text-sm text-muted mt-1">{{ due_cards|length }} card(s) due today • {{ total_cards }} total.</p>
+        </div>
+        <a href="{{ url_for('rishi.api_rishi_export_fc') }}" class="px-4 py-2 rounded-xl surface-muted text-xs font-medium text-heading">Export Anki CSV</a>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {% for c in due_cards %}
+        <div id="rfc-{{ c.id }}" class="glass-card rounded-xl p-4 space-y-2.5 text-xs">
+            <div class="flex justify-between font-mono text-emerald-400"><span>{{ c.domain }}</span><span>{{ c.exp_band }} yrs</span></div>
+            <div class="font-semibold text-heading text-sm">{{ c.front }}</div>
+            <details><summary class="cursor-pointer text-indigo-400">Show Answer</summary><div class="mt-2 p-2.5 rounded surface-muted text-body">{{ c.back }}</div></details>
+            <div class="flex gap-1.5 pt-2">
+                <button onclick="revRishiCard({{ c.id }}, 1)" class="px-2 py-1 rounded bg-rose-500/15 text-rose-400">Again</button>
+                <button onclick="revRishiCard({{ c.id }}, 3)" class="px-2 py-1 rounded bg-amber-500/15 text-amber-400">Hard</button>
+                <button onclick="revRishiCard({{ c.id }}, 4)" class="px-2 py-1 rounded bg-emerald-500/15 text-emerald-400">Good</button>
+                <button onclick="revRishiCard({{ c.id }}, 5)" class="px-2 py-1 rounded bg-indigo-500/15 text-indigo-400">Easy</button>
+            </div>
+        </div>
+        {% else %}
+        <div class="glass-card rounded-xl p-6 text-xs text-muted md:col-span-2">All flashcards reviewed for today!</div>
+        {% endfor %}
+    </div>
+
+    <div class="glass-card rounded-xl p-5 space-y-3">
+        <h3 class="text-sm font-semibold text-heading">Recent Lab &amp; System Design Attempts</h3>
+        {% for a in attempts %}
+        <div class="p-3 rounded-lg surface-muted flex items-center justify-between text-xs">
+            <div><span class="font-mono text-emerald-400">[{{ a.domain }} • {{ a.exp_band }}y]</span> <strong class="text-heading">{{ a.title }}</strong></div>
+            <span class="font-mono font-bold text-indigo-400">{{ a.score }} / {{ a.max_score }}</span>
+        </div>
+        {% else %}
+        <p class="text-xs text-muted">No attempts recorded yet. Try the SQL &amp; Python Lab or System Design Studio!</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function revRishiCard(id, quality) {
+    const res = await fetch('/rishi/api/flashcards/review', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ card_id: id, quality })
+    });
+    if (res.ok) document.getElementById(`rfc-${id}`)?.remove();
+}
+</script>
+{% endblock %}
